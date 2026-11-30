@@ -767,9 +767,7 @@ export default function GuildSettingsModal({
                       }`}
                     >
                       {bannerPreview ? (
-                        <img
-                          src={bannerPreview}
-                          alt="Banner da guilda"
+                        <MxcImage mxcUrl={bannerPreview} alt="Banner da guilda"
                           className="w-full h-full object-cover group-hover/banner:scale-105 transition-transform duration-300"
                         />
                       ) : (
@@ -812,9 +810,7 @@ export default function GuildSettingsModal({
                         }`}
                       >
                         {iconPreview ? (
-                          <img
-                            src={iconPreview}
-                            alt="Ícone da guilda"
+                          <MxcImage mxcUrl={iconPreview} alt="Ícone da guilda"
                             className="w-full h-full object-cover"
                           />
                         ) : (
