@@ -18,7 +18,7 @@ export default function HomeSidebar({ variant = "static", onClose, footer }: Hom
   const homeTab = useUiStore((s) => s.homeTab);
   const setActiveChannel = useUiStore((s) => s.setActiveChannel);
   const setHomeTab = useUiStore((s) => s.setHomeTab);
-  const uiPresence = useUiStore((s) => s.presence);
+  const presenceByUserId = useUiStore((s) => s.presenceByUserId ?? {});
 
   const [search, setSearch] = useState("");
 
@@ -70,7 +70,7 @@ export default function HomeSidebar({ variant = "static", onClose, footer }: Hom
     <aside
       data-column="sidebar"
       aria-label="Mensagens Diretas e Amigos"
-      className={`flex w-[232px] shrink-0 flex-col border-r border-bd-subtle bg-surf select-none ${
+      className={`flex w-[248px] shrink-0 flex-col border-r border-bd-subtle bg-surf select-none ${
         overlay
           ? "fixed inset-y-0 left-[72px] z-20 shadow-2xl shadow-black/80"
           : "h-full"
@@ -176,7 +176,7 @@ export default function HomeSidebar({ variant = "static", onClose, footer }: Hom
         ) : (
           filteredFriends.map((friend) => {
             const isDmActive = activeChannelId === friend.directRoomId;
-            const presence = uiPresence[friend.userId] || friend.presence || "offline";
+            const presence = presenceByUserId[friend.userId] || friend.presence || "offline";
             const presenceColor =
               presence === "online"
                 ? "bg-emerald-500"

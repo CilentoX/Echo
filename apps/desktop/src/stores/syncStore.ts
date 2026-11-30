@@ -700,6 +700,7 @@ export const useSyncStore = create<SyncState>()((set, get) => {
 
     applyReaction: (r) =>
       set((state) => {
+        if (!r.targetEventId) return state;
         const byEvent = state.reactionsByEvent[r.targetEventId] ?? [];
         if (byEvent.some((x) => x.eventId === r.eventId)) return state;
         return {

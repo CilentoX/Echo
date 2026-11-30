@@ -256,7 +256,7 @@ export const useFriendsStore = create<FriendsState>()((set, get) => ({
             bio: profile.bio || null,
             status: "accepted",
             directRoomId: roomId,
-            presence: useUiStore.getState().presence[targetUserId] || "offline",
+            presence: useUiStore.getState().presenceByUserId[targetUserId] || "offline",
           };
           set({
             friends: [newFriend, ...currentFriends],

@@ -12,7 +12,7 @@ edition = "2024"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "Echo"
@@ -35,8 +35,6 @@ tauri-plugin-notification = "2"
 tauri-plugin-global-shortcut = "2"
 xcap = "0.9.8"
 base64 = "0.22"
-rand = "0.8"
-sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
@@ -49,4 +47,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[profile.dev]
+codegen-units = 1
+lto = false
+opt-level = 1
+panic = "abort"
 

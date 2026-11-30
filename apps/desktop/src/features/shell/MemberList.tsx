@@ -10,6 +10,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import MemberDropdownContent from "./MemberDropdownContent";
 import MemberContextMenu from "./MemberContextMenu";
 import MxcImage from "@/components/media/MxcImage";
+import { getProfileMock } from "@/lib/profile/profileMock";
 
 export interface MemberListProps {
   /** `overlay` flutua acima do chat abaixo 1150px; `static` é a coluna dockada. */
@@ -32,7 +33,7 @@ export default function MemberList({
   const activeChannelId = useUiStore((state) => state.activeChannelId);
   const activeGuildId = useUiStore((state) => state.activeGuildId);
   const myUserId = useUiStore((state) => state.myUserId);
-  const presenceMap = useUiStore((state) => state.presence);
+  const presenceMap = useUiStore((state) => state.presenceByUserId ?? {});
   const myAvatarUrl = useProfileStore((state) => state.avatarUrl ?? state.appwriteAvatarUrl);
   const myDisplayName = useProfileStore((state) => state.displayName);
   const myCustomStatus = useProfileStore((state) => state.customStatus);
@@ -45,14 +46,14 @@ export default function MemberList({
   const microphoneEnabled = useSettingsStore((state) => state.microphoneEnabled);
   const headphonesEnabled = useSettingsStore((state) => state.headphonesEnabled);
 
-  const getMemberPresence = (m: MemberSummary): "online" | "offline" | "unavailable" => {
+  const getMemberPresence = (m: MemberSummary): "online" | "offline" | "unavailable" | "idle" => {
     if (m.userId === myUserId) {
       if (myPresence === "offline") return "offline";
-      if (myPresence === "unavailable" || myPresence === "dnd" || myPresence === "idle") return "unavailable";
+      if (myPresence === "unavailable" || myPresence === "dnd" || myPresence === "idle") return "unavailable" as "online" | "offline" | "unavailable" | "idle";
       return "online";
     }
     const live = presenceMap[m.userId];
-    if (live !== undefined) return live;
+    if (live !== undefined) return live as "online" | "offline" | "unavailable" | "idle";
     if (m.presence === "online" || m.presence === "unavailable") return m.presence;
     return "offline";
   };
@@ -242,7 +243,8 @@ export default function MemberList({
                     : (member.displayName || member.userId.replace(/^@/, "").split(":")[0]);
 
                   const cleanDisplayName = guildNick || baseDisplayName;
-                  const initial = cleanDisplayName.charAt(0).toUpperCase();
+                  const memberMock = getProfileMock(member.userId, cleanDisplayName);
+                  const initial = memberMock.initials;
 
                   // Fallback chain: Guild avatar override → Matrix avatar → local avatarUrl → initials
                   const effectiveAvatarUrl = isMe
@@ -325,7 +327,9 @@ export default function MemberList({
                                   <MxcImage
                                     key={`${member.userId}-${effectiveAvatarUrl}`}
                                     mxcUrl={effectiveAvatarUrl}
-                                    alt="Avatar"
+                                    alt={cleanDisplayName}
+                                    name={cleanDisplayName}
+                                    userId={member.userId}
                                     className={`w-8 h-8 rounded-full object-cover border border-bd-subtle bg-surf2 ring-1 transition-all ${
                                       isSpeaking
                                         ? "ring-2 ring-online shadow-sm shadow-online/30 animate-pulse"
@@ -336,11 +340,12 @@ export default function MemberList({
                                   />
                                 ) : (
                                   <div
-                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-display font-bold text-xs text-bg bg-acc shadow-sm ring-1 transition-all ${
+                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-display font-bold text-xs text-white shadow-sm ring-1 ring-white/10 select-none transition-all ${
                                       isSpeaking
                                         ? "ring-2 ring-online shadow-sm shadow-online/30 animate-pulse"
                                         : "ring-bd-subtle group-hover:ring-acc/40"
                                     }`}
+                                    style={memberMock.avatarStyle}
                                   >
                                     {initial}
                                   </div>

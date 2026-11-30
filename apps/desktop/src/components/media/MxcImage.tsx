@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getCachedMediaUrl, resolveCanonicalMediaUrl } from "@/lib/media/mediaDiskCache";
+import { getProfileMock } from "@/lib/profile/profileMock";
 
 export interface MxcImageProps {
   /** URI mxc://serverName/mediaId */
@@ -28,6 +29,12 @@ export interface MxcImageProps {
   showLoading?: boolean;
   /** Usar URL autenticada (com access token) para evitar M_FORBIDDEN */
   useAuth?: boolean;
+  /** Nome do usuário para fallback com inicial */
+  name?: string | null | undefined;
+  /** ID único do usuário (MXID) para gerar cor determinística no fallback */
+  userId?: string | null | undefined;
+  /** Formato do fallback (aplica-se ao container do fallback) */
+  fallbackShape?: "circle" | "square" | "rounded";
 }
 
 /**
@@ -41,7 +48,7 @@ export interface MxcImageProps {
  * Suporta URLs autenticadas (com access token) para evitar M_FORBIDDEN.
  */
 export default function MxcImage({
-  mxcUrl,
+  mxcUrl: rawMxcUrl,
   width,
   height,
   alt = "",
@@ -50,17 +57,24 @@ export default function MxcImage({
   onLoad,
   onError,
   fallback,
-  fallbackToThumbnail = true,
+  fallbackToThumbnail: _fallbackToThumbnail = true,
   showLoading = true,
   useAuth = true,
+  name,
+  userId,
+  fallbackShape = "circle",
 }: MxcImageProps) {
+  // Trata strings inválidas como "null", "undefined", vazias ou espaços
+  const mxcUrl =
+    rawMxcUrl && rawMxcUrl !== "null" && rawMxcUrl !== "undefined" && rawMxcUrl.trim() !== ""
+      ? rawMxcUrl.trim()
+      : null;
+
   const [error, setError] = useState(false);
   // Inicia em loading=true apenas para URLs mxc:// que precisam de download/cache.
   // URLs http(s)://, data: e blob: já estão prontas e não precisam de spinner.
   const needsFetch = !!mxcUrl && mxcUrl.startsWith("mxc://");
   const [loading, setLoading] = useState(needsFetch);
-  const [retryCount, setRetryCount] = useState(0);
-  const [useThumbnail, setUseThumbnail] = useState(false);
   const initialUrl = useMemo(
     () => (mxcUrl ? resolveCanonicalMediaUrl(mxcUrl, { width, height, useAuth }) : null),
     [mxcUrl, width, height, useAuth],
@@ -74,8 +88,6 @@ export default function MxcImage({
     setPrevMxcUrl(mxcUrl);
     setHttpUrl(initialUrl);
     setError(false);
-    setRetryCount(0);
-    setUseThumbnail(false);
   }
 
   useEffect(() => {
@@ -115,41 +127,34 @@ export default function MxcImage({
     };
   }, [mxcUrl, width, height, useAuth]);
 
-  console.debug("[MxcImage] httpUrl:", httpUrl, { mxcUrl, width, height });
-
-  // If no URL provided, don't show loading spinner - show fallback immediately
+  // Se nenhuma URL for fornecida, renderiza o mock imediatamente
   if (!mxcUrl) {
+    const fallbackName = name || alt;
+    const mock = getProfileMock(userId, fallbackName);
+    const shapeClass =
+      fallbackShape === "circle" ? "rounded-full" : fallbackShape === "square" ? "rounded-none" : "rounded-2xl";
+
     return (
       <div
-        className={`flex items-center justify-center rounded-full bg-surf2 text-mut ${className ?? ""}`}
-        style={style}
+        className={`flex items-center justify-center ${shapeClass} font-display font-bold select-none text-white shadow-sm ring-1 ring-white/10 ${className ?? ""}`}
+        style={{ width, height, ...mock.avatarStyle, ...style }}
         role="img"
-        aria-label={alt || "Imagem não disponível"}
+        aria-label={alt || name || `Avatar de ${mock.initials}`}
       >
-        {fallback || (
-          <span className="text-xl font-medium text-mut/50">?</span>
-        )}
+        {fallback || <span>{mock.initials}</span>}
       </div>
     );
   }
 
   const handleError = () => {
-    console.error("[MxcImage] Failed to load image:", { mxcUrl, httpUrl, width, height });
+    // Falha de carregamento: remove imediatamente o elemento <img> quebrado
+    // e ativa o estado de fallback para exibir o mock colorido com iniciais
     setLoading(false);
-    // If already tried thumbnail or no width/height, don't retry
-    if (fallbackToThumbnail && !useThumbnail && width && height && retryCount < 2) {
-      // Try thumbnail as fallback
-      setUseThumbnail(true);
-      setRetryCount(c => c + 1);
-      return;
-    }
-    // Max retries reached or not using thumbnail - show error
     setError(true);
     onError?.();
   };
 
   const handleLoad = () => {
-    console.debug("[MxcImage] Image loaded successfully:", { mxcUrl, httpUrl });
     setLoading(false);
     onLoad?.();
   };
@@ -170,18 +175,24 @@ export default function MxcImage({
 
   // Show error fallback
   if (!httpUrl || error) {
+    const fallbackName = name || alt;
+    const mock = getProfileMock(userId, fallbackName);
+    const initial = fallbackName
+      ? mock.initials
+      : mxcUrl
+        ? mxcUrl.split("/").pop()?.charAt(0).toUpperCase() || "?"
+        : "?";
+    const shapeClass =
+      fallbackShape === "circle" ? "rounded-full" : fallbackShape === "square" ? "rounded-none" : "rounded-2xl";
+
     return (
       <div
-        className={`flex items-center justify-center rounded-full bg-surf2 text-mut ${className ?? ""}`}
-        style={style}
+        className={`flex items-center justify-center ${shapeClass} font-display font-bold select-none text-white shadow-sm ring-1 ring-white/10 ${className ?? ""}`}
+        style={{ width, height, ...mock.avatarStyle, ...style }}
         role="img"
-        aria-label={alt || "Imagem não disponível"}
+        aria-label={alt || name || `Avatar de ${mock.initials}`}
       >
-        {fallback || (
-          <span className="text-xl font-medium text-mut/50">
-            {mxcUrl ? mxcUrl.split("/").pop()?.charAt(0).toUpperCase() || "?" : "?"}
-          </span>
-        )}
+        {fallback || <span>{initial}</span>}
       </div>
     );
   }

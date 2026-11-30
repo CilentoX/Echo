@@ -62,7 +62,7 @@ describe("Sistema de Nicks, Identidade e Apelidos de Servidor", () => {
     useUiStore.setState({
       myUserId: "@lucas:litteris.online",
       activeGuildId: "guild_1",
-      presence: {},
+      presenceByUserId: {},
     });
     useProfileStore.setState({
       displayName: "Lucas Global",

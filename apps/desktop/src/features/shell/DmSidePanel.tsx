@@ -4,6 +4,7 @@ import { useFriendsStore } from "@/stores/friendsStore";
 import { useVoiceStore } from "@/stores/voiceStore";
 import MxcImage from "@/components/media/MxcImage";
 import MemberContextMenu from "./MemberContextMenu";
+import { getProfileMock } from "@/lib/profile/profileMock";
 import {
   X,
   PhoneCall,
@@ -29,7 +30,7 @@ export default function DmSidePanel({
 }: DmSidePanelProps) {
   const overlay = variant === "overlay";
   const activeChannelId = useUiStore((s) => s.activeChannelId);
-  const presenceMap = useUiStore((s) => s.presence);
+  const presenceMap = useUiStore((s) => s.presenceByUserId ?? {});
   const friends = useFriendsStore((s) => s.friends);
   const openDirectMessage = useFriendsStore((s) => s.openDirectMessage);
   const connectVoice = useVoiceStore((s) => s.connectVoice);
@@ -115,8 +116,18 @@ export default function DmSidePanel({
           <>
             {/* Cartão de Perfil Expandido do Amigo */}
             <div className="rounded-2xl border border-white/[0.08] bg-card-bg/60 dark:bg-white/[0.02] overflow-hidden shadow-lg shadow-black/10">
-              {/* Banner Superior com Gradiente Teal */}
-              <div className="relative h-20 w-full bg-gradient-to-r from-acc/25 via-surf2/80 to-acc/10">
+              {/* Banner Superior Personalizado */}
+              <div
+                className="relative h-20 w-full overflow-hidden"
+                style={getProfileMock(activeFriend.userId, activeFriend.displayName).bannerStyle}
+              >
+                <div
+                  className="absolute inset-0 opacity-[0.04] pointer-events-none"
+                  style={{
+                    backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)",
+                    backgroundSize: "24px 24px",
+                  }}
+                />
                 <div className="absolute inset-0 bg-black/20" />
               </div>
 
@@ -133,8 +144,11 @@ export default function DmSidePanel({
                         className="h-16 w-16 rounded-2xl object-cover border-4 border-surf shadow-md"
                       />
                     ) : (
-                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-surf bg-acc text-bg font-display text-2xl font-bold shadow-md">
-                        {activeFriend.displayName.slice(0, 1).toUpperCase()}
+                      <div
+                        className="flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-surf font-display text-2xl font-bold text-white shadow-md select-none"
+                        style={getProfileMock(activeFriend.userId, activeFriend.displayName).avatarStyle}
+                      >
+                        {getProfileMock(activeFriend.userId, activeFriend.displayName).initials}
                       </div>
                     )}
                     <span
@@ -234,8 +248,11 @@ export default function DmSidePanel({
                             height={32}
                           />
                         ) : (
-                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-acc/15 font-display text-xs font-bold text-acc">
-                            {f.displayName.slice(0, 1).toUpperCase()}
+                          <div
+                            className="flex h-8 w-8 items-center justify-center rounded-full font-display text-xs font-bold text-white shadow-sm ring-1 ring-white/10 select-none"
+                            style={getProfileMock(f.userId, f.displayName).avatarStyle}
+                          >
+                            {getProfileMock(f.userId, f.displayName).initials}
                           </div>
                         )}
                         <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-card-bg" />

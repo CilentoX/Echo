@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -24,16 +24,9 @@ import { useProfileStore } from "@/stores/profileStore";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import ImageEditor from "@/components/media/ImageEditor";
+import { getProfileMock } from "@/lib/profile/profileMock";
 
 type Step = "welcome" | "profile";
-
-function getInitials(name: string): string {
-  const clean = name.trim();
-  if (!clean) return "E";
-  const words = clean.split(/\s+/).filter(Boolean);
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
-}
 
 export default function OnboardingScreen({
   onComplete,
@@ -180,11 +173,13 @@ export default function OnboardingScreen({
 
       // Sincroniza avatar e dados com Profile API (Postgres)
       try {
-        await matrixService.patchGlobalProfile({
-          avatarUrl: finalAvatarUrl ?? undefined,
-          bannerUrl: finalBannerUrl ?? undefined,
-          nickname: nickname.trim(),
-        });
+        if (typeof (echoApi as any)?.patchGlobalProfile === "function") {
+          await echoApi.patchGlobalProfile({
+            avatarUrl: finalAvatarUrl ?? undefined,
+            bannerUrl: finalBannerUrl ?? undefined,
+            nickname: nickname.trim(),
+          });
+        }
       } catch (profileErr) {
         console.warn("[OnboardingScreen] Falha ao sincronizar profile Postgres:", profileErr);
       }
@@ -215,11 +210,12 @@ export default function OnboardingScreen({
     await performLogout();
   }, []);
 
+  const effectiveHandle = myUserId ? myUserId.replace(/^@/, "").split(":")[0] : "";
+  const profileMock = useMemo(() => getProfileMock(myUserId, nickname), [myUserId, nickname]);
+
   if (onboardingDone) {
     return null;
   }
-
-  const effectiveHandle = myUserId ? myUserId.replace(/^@/, "").split(":")[0] : "";
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-[#0b0e14] p-4 font-ui relative overflow-hidden select-none">
@@ -259,7 +255,7 @@ export default function OnboardingScreen({
           {step === "welcome" && (
             <div className="space-y-4">
               <p className="text-txt/90 text-sm leading-relaxed">
-                O Echo combina ergonomia moderna com a liberdade do protocolo aberto Matrix. Em poucos segundos seu perfil estará pronto:
+                O Echo combina ergonomia moderna com a privacidade de uma rede segura e descentralizada. Em poucos segundos seu perfil estará pronto:
               </p>
 
               <div className="grid grid-cols-1 gap-2.5 pt-1">
@@ -307,7 +303,8 @@ export default function OnboardingScreen({
                   {/* Área do Banner (16:9) */}
                   <div
                     onClick={() => bannerInputRef.current?.click()}
-                    className="relative h-32 w-full bg-gradient-to-br from-indigo-950/60 via-purple-950/40 to-slate-950 cursor-pointer overflow-hidden group/banner flex items-center justify-center transition-all"
+                    className="relative h-32 w-full cursor-pointer overflow-hidden group/banner flex items-center justify-center transition-all"
+                    style={bannerPreview ? undefined : profileMock.bannerStyle}
                     title="Clique para adicionar ou trocar banner"
                   >
                     {bannerPreview ? (
@@ -317,12 +314,21 @@ export default function OnboardingScreen({
                         className="w-full h-full object-cover group-hover/banner:scale-105 transition-transform duration-300"
                       />
                     ) : (
-                      <div className="flex flex-col items-center justify-center text-mut/60 gap-1.5 transition-colors group-hover/banner:text-txt">
-                        <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.08] backdrop-blur-sm group-hover/banner:bg-white/[0.08] group-hover/banner:border-acc/40 transition-all">
-                          <Camera size={18} className="group-hover/banner:text-acc transition-colors" />
+                      <>
+                        <div
+                          className="absolute inset-0 opacity-[0.04] pointer-events-none"
+                          style={{
+                            backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)",
+                            backgroundSize: "24px 24px",
+                          }}
+                        />
+                        <div className="relative z-10 flex flex-col items-center justify-center text-white/80 gap-1.5 transition-colors group-hover/banner:text-white">
+                          <div className="p-2 rounded-xl bg-black/40 border border-white/10 backdrop-blur-sm group-hover/banner:bg-black/60 group-hover/banner:border-acc/40 transition-all shadow-md">
+                            <Camera size={18} className="group-hover/banner:text-acc transition-colors" />
+                          </div>
+                          <span className="text-[11px] font-medium drop-shadow">Adicionar banner (16:9)</span>
                         </div>
-                        <span className="text-[11px] font-medium">Adicionar banner (16:9)</span>
-                      </div>
+                      </>
                     )}
 
                     {/* Overlay do Banner no Hover */}
@@ -361,10 +367,11 @@ export default function OnboardingScreen({
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-acc/20 to-acc/5 text-acc">
-                          <span className="font-display text-2xl font-bold tracking-wider">
-                            {getInitials(nickname)}
-                          </span>
+                        <div
+                          className="w-full h-full flex items-center justify-center font-display text-2xl font-bold tracking-wider text-white select-none shadow-inner"
+                          style={profileMock.avatarStyle}
+                        >
+                          <span>{profileMock.initials}</span>
                         </div>
                       )}
 

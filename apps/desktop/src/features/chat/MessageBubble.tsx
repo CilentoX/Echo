@@ -28,6 +28,7 @@ import ThreadSummarizeButton from "./ThreadSummarizeButton";
 import MxcImage from "@/components/media/MxcImage";
 import AudioPlayer from "@/components/media/AudioPlayer";
 import MediaLightbox from "@/components/media/MediaLightbox";
+import { getProfileMock } from "@/lib/profile/profileMock";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -311,11 +312,12 @@ export default memo(function MessageBubble({
                     fallback={
                       <span
                         aria-hidden="true"
-                        className={`flex h-full w-full items-center justify-center rounded-full bg-acc text-bg font-display font-semibold shadow-sm ${
+                        className={`flex h-full w-full items-center justify-center rounded-full text-white font-display font-semibold select-none shadow-sm ${
                           isCompact ? "text-[10px]" : "text-xs font-bold"
                         }`}
+                        style={getProfileMock(event.sender, name).avatarStyle}
                       >
-                        {name.slice(0, 1).toUpperCase()}
+                        {getProfileMock(event.sender, name).initials}
                       </span>
                     }
                   />
@@ -504,7 +506,7 @@ export default memo(function MessageBubble({
                     <RichEmbed content={event.body} align={isSender ? "right" : "left"} />
                     {event.widget && (
                       <WidgetRenderer
-                        widget={event.widget}
+                        widget={event.widget as unknown as import("./WidgetRenderer").WidgetData}
                         eventId={event.eventId}
                         myUserId={myUserId}
                         align={isSender ? "right" : "left"}
@@ -568,11 +570,12 @@ export default memo(function MessageBubble({
                     fallback={
                       <span
                         aria-hidden="true"
-                        className={`flex h-full w-full items-center justify-center rounded-full bg-acc text-bg font-display font-semibold shadow-sm ${
+                        className={`flex h-full w-full items-center justify-center rounded-full text-white font-display font-semibold select-none shadow-sm ${
                           isCompact ? "text-[10px]" : "text-xs font-bold"
                         }`}
+                        style={getProfileMock(event.sender, name).avatarStyle}
                       >
-                        {name.slice(0, 1).toUpperCase()}
+                        {getProfileMock(event.sender, name).initials}
                       </span>
                     }
                   />

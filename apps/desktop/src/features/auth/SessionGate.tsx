@@ -176,9 +176,17 @@ export default function SessionGate({ shell }: SessionGateProps) {
         // Verificar se a sessão expirou e tentar refresh automático
         const now = Date.now();
         if (session.expiresAt && session.expiresAt < now) {
+          // Se não há refresh token, a sessão é irrecuperável — limpa e vai para login
+          // sem lançar erro (evita log assustador no console do usuário)
+          if (!session.refreshToken?.trim()) {
+            console.warn("[SessionGate] Sessão expirada sem refresh token. Limpando e redirecionando para login.");
+            await rejectSession();
+            setView("login");
+            return;
+          }
           try {
             console.log("[SessionGate] Sessão expirada. Renovando via refresh token...");
-            const refreshed = await echoApi.refreshSession(session.refreshToken ?? "");
+            const refreshed = await echoApi.refreshSession(session.refreshToken);
             session.accessToken = refreshed.accessToken;
             session.refreshToken = refreshed.refreshToken ?? session.refreshToken;
             session.expiresAt = refreshed.expiresAt;

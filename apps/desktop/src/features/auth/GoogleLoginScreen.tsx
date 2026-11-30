@@ -211,7 +211,7 @@ export default function GoogleLoginScreen({ service, onSession }: GoogleLoginScr
                       ) : (
                         <>
                           <Copy size={13} weight="bold" className="text-mut" />
-                          Copiar link Matrix
+                          Copiar link de acesso
                         </>
                       )}
                     </button>
@@ -249,7 +249,7 @@ export default function GoogleLoginScreen({ service, onSession }: GoogleLoginScr
                 </div>
                 <div className="flex items-center gap-1.5 text-[10px] text-mut/50">
                   <Globe size={11} weight="bold" className="text-acc/70" />
-                  <span>Rede Matrix: <span className="font-mono text-txt/70">{homeserverHost}</span></span>
+                  <span>Rede Echo: <span className="font-mono text-txt/70">{homeserverHost}</span></span>
                 </div>
               </div>
             </div>

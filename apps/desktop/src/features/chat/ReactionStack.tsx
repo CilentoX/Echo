@@ -29,13 +29,15 @@ export default function ReactionStack({
     { count: number; active: boolean; senders: string[] }
   >();
   for (const r of reactions) {
-    const cur = byEmoji.get(r.emoji);
+    const emoji = r.emoji;
+    if (!emoji) continue;
+    const cur = byEmoji.get(emoji);
     if (cur) {
       cur.count += 1;
       if (r.sender === myUserId) cur.active = true;
       cur.senders.push(r.sender);
     } else {
-      byEmoji.set(r.emoji, {
+      byEmoji.set(emoji, {
         count: 1,
         active: r.sender === myUserId,
         senders: [r.sender],

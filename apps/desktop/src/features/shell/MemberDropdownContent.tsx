@@ -10,6 +10,7 @@ import type { GuildRole } from "@/lib/api/echoApi"
 import { Chats, User, Copy, Pencil, Check, Crown, UserPlus } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import MxcImage from "@/components/media/MxcImage"
+import { getProfileMock } from "@/lib/profile/profileMock"
 
 export interface MemberDropdownContentProps {
   userId: string
@@ -26,10 +27,10 @@ export default function MemberDropdownContent({
   initialPresence,
   onClose,
 }: MemberDropdownContentProps) {
-  const myUserId = useUiStore((state) => state.myUserId ?? "")
+  const myUserId = useUiStore((state) => state.myUserId)
   const activeGuildId = useUiStore((state) => state.activeGuildId)
   const isMyUser = Boolean(myUserId && (userId === myUserId || userId.toLowerCase() === myUserId.toLowerCase()))
-  const livePresence = useUiStore((state) => state.presence[userId])
+  const uiPresence = useUiStore((state) => state.presenceByUserId ?? {})
 
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
@@ -198,7 +199,7 @@ export default function MemberDropdownContent({
   const effectivePresence: PresenceState = (
     isMyUser
       ? (myPresence === "dnd" ? "unavailable" : myPresence ?? "online")
-      : livePresence || initialPresence || "offline"
+      : (uiPresence[userId] ?? initialPresence ?? "offline")
   ) as PresenceState
 
   if (loading && !initialDisplayName && !initialAvatarUrl) {
@@ -225,8 +226,6 @@ export default function MemberDropdownContent({
     )
   }
 
-  const initial = (primaryName || "U").charAt(0).toUpperCase()
-
   // Fallback chain para avatar: perfil carregado > avatar inicial do membro/canal > avatar do store (se eu mesmo)
   const effectiveAvatarUrl =
     profile?.avatarUrl ?? initialAvatarUrl ?? (isMyUser ? myAvatarUrl : null) ?? null
@@ -235,13 +234,18 @@ export default function MemberDropdownContent({
   const effectiveBannerUrl =
     profile?.bannerUrl ?? (isMyUser ? myBannerUrl : null) ?? null
 
+  const userMock = getProfileMock(userId, primaryName);
+
   return (
     <div
       role="menu"
       className="w-[320px] max-w-[340px] flex flex-col bg-card-bg border border-bd-glass rounded-2xl shadow-2xl shadow-black/80 overflow-hidden text-txt select-none animate-in fade-in-0 zoom-in-95 duration-150"
     >
       {/* Banner panorâmico */}
-      <div className="relative w-full h-28 shrink-0 overflow-hidden dark:bg-gradient-to-br dark:from-indigo-950/70 dark:via-purple-950/40 dark:to-card-bg bg-gradient-to-br from-acc/20 via-surf2 to-card-bg">
+      <div
+        className="relative w-full h-28 shrink-0 overflow-hidden"
+        style={effectiveBannerUrl ? undefined : userMock.bannerStyle}
+      >
         {effectiveBannerUrl ? (
           <MxcImage
             mxcUrl={effectiveBannerUrl}
@@ -252,8 +256,14 @@ export default function MemberDropdownContent({
           />
         ) : (
           <div className="w-full h-full relative">
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-acc/20 via-transparent to-transparent opacity-60" />
-            <div className="absolute inset-0 bg-gradient-to-t from-card-bg via-card-bg/40 to-transparent" />
+            <div
+              className="absolute inset-0 opacity-[0.04] pointer-events-none"
+              style={{
+                backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)",
+                backgroundSize: "24px 24px",
+              }}
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-card-bg via-card-bg/30 to-transparent" />
           </div>
         )}
         <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card-bg to-transparent pointer-events-none" />
@@ -273,8 +283,11 @@ export default function MemberDropdownContent({
                 height={80}
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center font-display font-bold text-2xl text-bg bg-acc shadow-inner">
-                {initial}
+              <div
+                className="w-full h-full flex items-center justify-center font-display font-bold text-2xl text-white shadow-inner select-none"
+                style={userMock.avatarStyle}
+              >
+                {userMock.initials}
               </div>
             )}
           </div>

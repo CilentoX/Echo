@@ -96,6 +96,9 @@ export function ChannelSidebarHeader({
               <MxcImage
                 mxcUrl={activeGuild.avatarUrl}
                 alt={`Ícone de ${activeGuild.name}`}
+                name={activeGuild.name}
+                userId={activeGuild.guildId}
+                fallbackShape="rounded"
                 className="h-7 w-7 rounded-lg object-cover ring-1 ring-bd-subtle shadow-sm shrink-0"
                 width={28}
                 height={28}

@@ -20,6 +20,7 @@ import { useSyncStore } from "@/stores/syncStore";
 import { useFriendsStore } from "@/stores/friendsStore";
 import { echoApi } from "@/lib/matrix/instance";
 import MxcImage from "@/components/media/MxcImage";
+import { getProfileMock } from "@/lib/profile/profileMock";
 
 /**
  * Modal completo para visualizar o perfil de outro membro ao clicar em uma menção.
@@ -30,7 +31,7 @@ export default function MemberProfileModal() {
   const setMemberProfileUserId = useUiStore((s) => s.setMemberProfileUserId);
   const myUserId = useUiStore((s) => s.myUserId);
   const activeGuildId = useUiStore((s) => s.activeGuildId);
-  const presence = useUiStore((s) => s.presence);
+  const presenceByUserId = useUiStore((s) => s.presenceByUserId ?? {});
   const guildMemberProfiles = useSyncStore((s) => s.guildMemberProfiles);
   const guildRoles = useSyncStore((s) => s.guildRoles);
   const guildMemberRoles = useSyncStore((s) => s.guildMemberRoles);
@@ -140,7 +141,7 @@ export default function MemberProfileModal() {
     // Sort roles by position (if available) or alphabetically
     roles.sort((a, b) => a.name.localeCompare(b.name));
 
-    const userPresence = presence[memberProfileUserId] ?? "offline";
+    const userPresence = presenceByUserId[memberProfileUserId] ?? "offline";
 
     // Extract username from MXID
     const mxidUsername = memberProfileUserId.replace(/^@/, "").split(":")[0];
@@ -161,7 +162,7 @@ export default function MemberProfileModal() {
       guildName,
       guildId,
     };
-  }, [memberProfileUserId, activeGuildId, guildMemberProfiles, guildRoles, guildMemberRoles, membersByRoom, presence, guilds]);
+  }, [memberProfileUserId, activeGuildId, guildMemberProfiles, guildRoles, guildMemberRoles, membersByRoom, presenceByUserId, guilds]);
 
   // Close on Escape
   useEffect(() => {
@@ -265,11 +266,15 @@ export default function MemberProfileModal() {
         ? "Ausente"
         : "Offline";
 
-  // Determine banner style based on top role color or default gradient
+  // Determine banner style based on top role color or profile mock
+  const userMock = useMemo(
+    () => getProfileMock(memberProfileUserId, displayLabel),
+    [memberProfileUserId, displayLabel],
+  );
   const topRoleColor = memberData.roles.length > 0 ? memberData.roles[0].color : null;
   const bannerStyle = topRoleColor
     ? { background: `linear-gradient(135deg, ${topRoleColor}40, ${topRoleColor}15, transparent)` }
-    : undefined;
+    : userMock.bannerStyle;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in-0 duration-150">
@@ -321,8 +326,11 @@ export default function MemberProfileModal() {
                   height={96}
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-acc to-acc/60 text-bg font-display text-3xl font-bold">
-                  {displayLabel.charAt(0).toUpperCase()}
+                <div
+                  className="flex h-full w-full items-center justify-center text-white font-display text-3xl font-bold select-none"
+                  style={userMock.avatarStyle}
+                >
+                  {userMock.initials}
                 </div>
               )}
             </div>

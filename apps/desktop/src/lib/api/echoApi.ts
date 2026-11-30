@@ -48,9 +48,7 @@ export interface FriendItem {
   bio?: string | null;
   status: "accepted";
   directRoomId: string | null;
-  presence?: "online" | "offline" | "unavailable";
-  createdAt?: string;
-  updatedAt?: string;
+  presence?: "online" | "offline" | "unavailable" | "idle" | "dnd";
 }
 
 export interface FriendRequestItem {
@@ -315,7 +313,7 @@ export class EchoApi {
       const refreshed = await this.refreshSession(this.refreshTokenValue);
       this.accessToken = refreshed.accessToken;
       this.refreshTokenValue = refreshed.refreshToken ?? this.refreshTokenValue;
-      this.expiresAtMs = refreshed.expiresAt;
+      this.expiresAtMs = refreshed.expiresAt ?? null;
       if (refreshed.userId) this.userId = refreshed.userId;
 
       // Persiste a sessão renovada no keyring
@@ -468,6 +466,7 @@ export class EchoApi {
       refreshToken: newRefreshToken ?? refreshToken,
       deviceId: deviceId ?? null,
       expiresAt,
+      userId: this.userId ?? undefined,
     };
     await saveRefreshedSession(newSession);
     return newSession;

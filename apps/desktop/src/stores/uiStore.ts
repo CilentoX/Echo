@@ -12,11 +12,14 @@ function loadPinnedGuilds(): string[] {
   return [];
 }
 
+export type AppView = "chat" | "profile" | "settings";
+
 export interface UiState {
   /** MXID da sessão ativa ("@lucas:litteris.online"); null fora do shell. */
   myUserId: string | null;
   activeGuildId: string | null;
   activeChannelId: string | null;
+  activeView: AppView;
   homeTab: "friends" | "discover";
   isProfileOpen: boolean;
   profileInitialTab: string | null;
@@ -26,6 +29,8 @@ export interface UiState {
   typingUsers: Record<string, string[]>;
   /** userId → estado de presença. */
   presence: Record<string, "online" | "offline" | "unavailable">;
+  /** Alias para compatibilidade com seletores presenceByUserId. */
+  presenceByUserId: Record<string, "online" | "offline" | "unavailable">;
   /** IDs das guildas fixadas na dock de acesso rápido. */
   pinnedGuilds: string[];
   /** userId do membro cujo perfil está aberto (null = perfil próprio). */
@@ -33,6 +38,7 @@ export interface UiState {
   setMyUserId(userId: string | null): void;
   setActiveGuild(guildId: string | null): void;
   setActiveChannel(channelId: string | null): void;
+  setActiveView(view: AppView): void;
   setHomeTab(tab: "friends" | "discover"): void;
   setProfileOpen(open: boolean, tab?: string | null): void;
   setJoinGuildOpen(open: boolean, initialCode?: string | null): void;
@@ -62,6 +68,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   myUserId: null,
   activeGuildId: null,
   activeChannelId: null,
+  activeView: "chat",
   homeTab: "friends",
   isProfileOpen: false,
   profileInitialTab: null,
@@ -69,12 +76,14 @@ export const useUiStore = create<UiState>()((set, get) => ({
   joinGuildInitialCode: null,
   typingUsers: {},
   presence: {},
+  presenceByUserId: {},
   pinnedGuilds: loadPinnedGuilds(),
   memberProfileUserId: null,
 
   setMyUserId: (userId) => set({ myUserId: userId }),
   setActiveGuild: (guildId) => set({ activeGuildId: guildId }),
   setActiveChannel: (channelId) => set({ activeChannelId: channelId }),
+  setActiveView: (view) => set({ activeView: view }),
   setHomeTab(tab) { set({ homeTab: tab }); },
   setProfileOpen: (open, tab = null) => set({ isProfileOpen: open, profileInitialTab: tab }),
   setJoinGuildOpen: (open, initialCode = null) =>
@@ -88,6 +97,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setPresence: (userId, presence) =>
     set((state) => ({
       presence: { ...state.presence, [userId]: presence },
+      presenceByUserId: { ...state.presenceByUserId, [userId]: presence },
     })),
 
   pinGuild: (guildId) => {

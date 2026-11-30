@@ -43,7 +43,7 @@ export default function ChatHeader({
   const selectedFriendId = useFriendsStore((s) => s.selectedFriendId);
   const activeGuildId = useUiStore((s) => s.activeGuildId);
   const myUserId = useUiStore((s) => s.myUserId);
-  const uiPresence = useUiStore((s) => s.presence);
+  const presenceByUserId = useUiStore((s) => s.presenceByUserId ?? {});
   const roomMembers = useSyncStore((s) => (roomId ? s.membersByRoom[roomId] : undefined));
 
   // Identifica se a sala atual é uma DM (apenas quando fora de guildas)
@@ -81,7 +81,7 @@ export default function ChatHeader({
   const isDm = !isGuild && (Boolean(activeFriend) || isExplicitDmRoom);
 
   const presence = activeFriend
-    ? uiPresence[activeFriend.userId] || activeFriend.presence || "offline"
+    ? presenceByUserId[activeFriend.userId] || activeFriend.presence || "offline"
     : "offline";
 
   const presenceColor =

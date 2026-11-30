@@ -9,7 +9,7 @@ describe("ChatHeader", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useFriendsStore.getState().reset();
-    useUiStore.setState({ presence: {} });
+    useUiStore.setState({ presenceByUserId: {} });
   });
 
   it("renderiza o cabeçalho para um canal de guilda com nome e tópico", () => {

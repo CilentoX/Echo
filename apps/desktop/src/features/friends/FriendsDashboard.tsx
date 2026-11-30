@@ -19,6 +19,7 @@ import { useUiStore } from "@/stores/uiStore";
 import { useProfileStore } from "@/stores/profileStore";
 import MxcImage from "@/components/media/MxcImage";
 import MemberContextMenu from "@/features/shell/MemberContextMenu";
+import { getProfileMock } from "@/lib/profile/profileMock";
 
 export default function FriendsDashboard() {
   const {
@@ -44,7 +45,7 @@ export default function FriendsDashboard() {
     clearMessages,
   } = useFriendsStore();
 
-  const uiPresence = useUiStore((s) => s.presence);
+  const presenceByUserId = useUiStore((s) => s.presenceByUserId ?? {});
   const myUserId = useUiStore((s) => s.myUserId);
   const myCustomStatus = useProfileStore((s) => s.customStatus);
 
@@ -63,10 +64,10 @@ export default function FriendsDashboard() {
   // Filtra amigos online
   const onlineFriends = useMemo(() => {
     return friends.filter((f) => {
-      const presence = uiPresence[f.userId] || f.presence || "offline";
+      const presence = presenceByUserId[f.userId] || f.presence || "offline";
       return presence !== "offline";
     });
-  }, [friends, uiPresence]);
+  }, [friends, presenceByUserId]);
 
   // Filtra lista ativa pela busca
   const displayedFriends = useMemo(() => {
@@ -315,7 +316,7 @@ export default function FriendsDashboard() {
             ) : (
               <div className="divide-y divide-bd-subtle border-t border-bd-subtle">
                 {displayedFriends.map((friend) => {
-                  const presence = uiPresence[friend.userId] || friend.presence || "offline";
+                  const presence = presenceByUserId[friend.userId] || friend.presence || "offline";
                   const presenceColor =
                     presence === "online"
                       ? "bg-emerald-500"
@@ -353,8 +354,11 @@ export default function FriendsDashboard() {
                               height={40}
                             />
                           ) : (
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-acc/20 font-display text-sm font-bold text-acc">
-                              {friend.displayName.slice(0, 1).toUpperCase()}
+                            <div
+                              className="flex h-10 w-10 items-center justify-center rounded-full font-display text-sm font-bold text-white shadow-sm ring-1 ring-white/10 select-none"
+                              style={getProfileMock(friend.userId, friend.displayName).avatarStyle}
+                            >
+                              {getProfileMock(friend.userId, friend.displayName).initials}
                             </div>
                           )}
                           <span
@@ -659,8 +663,11 @@ export default function FriendsDashboard() {
                                 height={48}
                               />
                             ) : (
-                              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-acc/15 font-display text-base font-bold text-acc ring-2 ring-acc/20">
-                                {user.displayName.slice(0, 1).toUpperCase()}
+                              <div
+                                className="flex h-12 w-12 items-center justify-center rounded-full font-display text-base font-bold text-white shadow-sm ring-1 ring-white/10 select-none"
+                                style={getProfileMock(user.userId, user.displayName).avatarStyle}
+                              >
+                                {getProfileMock(user.userId, user.displayName).initials}
                               </div>
                             )}
                           </div>
@@ -799,8 +806,11 @@ export default function FriendsDashboard() {
                                   height={48}
                                 />
                               ) : (
-                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-acc/20 font-display text-sm font-bold text-acc">
-                                  {f.displayName.slice(0, 1).toUpperCase()}
+                                <div
+                                  className="flex h-12 w-12 items-center justify-center rounded-full font-display text-sm font-bold text-white shadow-sm ring-1 ring-white/10 select-none"
+                                  style={getProfileMock(f.userId, f.displayName).avatarStyle}
+                                >
+                                  {getProfileMock(f.userId, f.displayName).initials}
                                 </div>
                               )}
                             </div>
@@ -866,8 +876,11 @@ export default function FriendsDashboard() {
                                 height={32}
                               />
                             ) : (
-                              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-acc/15 font-display text-xs font-bold text-acc">
-                                {u.displayName.slice(0, 1).toUpperCase()}
+                              <div
+                                className="flex h-8 w-8 items-center justify-center rounded-full font-display text-xs font-bold text-white shadow-sm ring-1 ring-white/10 select-none"
+                                style={getProfileMock(u.userId, u.displayName).avatarStyle}
+                              >
+                                {getProfileMock(u.userId, u.displayName).initials}
                               </div>
                             )}
                           </div>

@@ -13,7 +13,7 @@ describe("DmSidePanel Component", () => {
     useUiStore.setState({
       activeGuildId: "home",
       activeChannelId: "!dm1:hs",
-      presence: {
+      presenceByUserId: {
         "@amigo:hs": "online",
         "@outro:hs": "online",
       },

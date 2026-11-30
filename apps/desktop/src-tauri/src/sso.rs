@@ -26,17 +26,63 @@ const SSO_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const SSO_PORT: u16 = 1421;
 
 const CALLBACK_HTML: &str = "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">\
-<title>Echo — Autenticação Concluída</title></head><body style=\"background:#0b0e14;color:#F1F5F9;font-family:system-ui,-apple-system,sans-serif;\
-display:grid;place-items:center;height:100vh;margin:0\">\
-<div style=\"text-align:center;padding:32px;border-radius:16px;background:#12161f;border:1px solid rgba(255,255,255,0.08);max-width:380px;\">\
-<h2 style=\"color:#0FB9A8;margin:0 0 8px;\">Autenticação Matrix concluída</h2>\
-<p style=\"color:#94A3B8;margin:0;font-size:14px;line-height:1.5;\">Você já pode fechar esta aba e voltar ao aplicativo Echo.</p>\
-</div></body></html>";
+<title>Echo — Conexão Autorizada</title><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<style>\
+*{box-sizing:border-box;margin:0;padding:0}\
+body{background:#0b0e14;color:#F1F5F9;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;\
+display:grid;place-items:center;min-height:100vh;padding:24px;position:relative;overflow:hidden}\
+.glow{position:absolute;top:30%;left:50%;transform:translate(-50%,-50%);width:400px;height:400px;\
+background:radial-gradient(circle,rgba(15,185,168,0.12) 0%,rgba(15,185,168,0) 70%);border-radius:9999px;pointer-events:none}\
+.card{position:relative;z-index:10;text-align:center;padding:40px 32px;border-radius:24px;background:#12161f;\
+border:1px solid rgba(255,255,255,0.08);max-width:400px;width:100%;box-shadow:0 25px 60px -15px rgba(0,0,0,0.6);backdrop-filter:blur(16px)}\
+.icon-box{width:64px;height:64px;margin:0 auto 20px;border-radius:20px;background:rgba(15,185,168,0.12);\
+border:1px solid rgba(15,185,168,0.3);display:grid;place-items:center;box-shadow:0 0 30px rgba(15,185,168,0.25)}\
+h1{color:#F1F5F9;font-size:22px;font-weight:700;margin:0 0 10px;letter-spacing:-0.02em}\
+p{color:#94A3B8;font-size:14px;line-height:1.6;margin:0 0 24px}\
+strong{color:#0FB9A8;font-weight:600}\
+.btn{cursor:pointer;background:#0FB9A8;color:#0b0e14;border:none;font-weight:600;font-size:14px;\
+padding:12px 28px;border-radius:14px;transition:all 0.15s ease;box-shadow:0 6px 20px rgba(15,185,168,0.35);display:inline-block;text-decoration:none}\
+.btn:hover{background:#0da898;transform:scale(1.02)}\
+.btn:active{transform:scale(0.98)}\
+.tip{font-size:12px;color:rgba(148,163,184,0.6);margin-top:16px}\
+</style></head><body>\
+<div class=\"glow\"></div>\
+<div class=\"card\">\
+<div class=\"icon-box\">\
+<svg width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0FB9A8\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6L9 17l-5-5\"/></svg>\
+</div>\
+<h1>Conexão autorizada!</h1>\
+<p>Sua autenticação foi concluída com sucesso no <strong>Echo</strong>.<br>Você já pode fechar esta aba e voltar ao aplicativo.</p>\
+<button class=\"btn\" onclick=\"window.close()\">Voltar ao Echo</button>\
+<p class=\"tip\">Esta janela pode ser fechada com segurança.</p>\
+</div>\
+<script>setTimeout(function(){try{window.close();}catch(e){}},3000);</script>\
+</body></html>";
 
 const MISSING_CODE_HTML: &str = "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\">\
-<title>Echo</title></head><body style=\"background:#0b0e14;color:#EF4444;font-family:sans-serif;\
-display:grid;place-items:center;height:100vh;margin:0\">\
-<p>Token de autentica\u{e7}\u{e3}o ausente no retorno.</p></body></html>";
+<title>Echo — Falha na Autenticação</title><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<style>\
+*{box-sizing:border-box;margin:0;padding:0}\
+body{background:#0b0e14;color:#F1F5F9;font-family:system-ui,-apple-system,sans-serif;\
+display:grid;place-items:center;min-height:100vh;padding:24px}\
+.card{text-align:center;padding:40px 32px;border-radius:24px;background:#12161f;\
+border:1px solid rgba(239,68,68,0.2);max-width:400px;width:100%;box-shadow:0 25px 60px -15px rgba(0,0,0,0.6)}\
+.icon-box{width:64px;height:64px;margin:0 auto 20px;border-radius:20px;background:rgba(239,68,68,0.12);\
+border:1px solid rgba(239,68,68,0.3);display:grid;place-items:center}\
+h1{color:#F1F5F9;font-size:20px;font-weight:700;margin:0 0 10px}\
+p{color:#94A3B8;font-size:14px;line-height:1.6;margin:0 0 24px}\
+.btn{cursor:pointer;background:rgba(255,255,255,0.08);color:#F1F5F9;border:1px solid rgba(255,255,255,0.12);\
+font-weight:600;font-size:13px;padding:10px 24px;border-radius:12px;transition:all 0.15s}\
+.btn:hover{background:rgba(255,255,255,0.14)}\
+</style></head><body>\
+<div class=\"card\">\
+<div class=\"icon-box\">\
+<svg width=\"32\" height=\"32\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#EF4444\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"18\" y1=\"6\" x2=\"6\" y2=\"18\"/><line x1=\"6\" y1=\"6\" x2=\"18\" y2=\"18\"/></svg>\
+</div>\
+<h1>Falha na autorização</h1>\
+<p>Token de autenticação ausente ou expirado no retorno.<br>Por favor, tente novamente no Echo.</p>\
+<button class=\"btn\" onclick=\"window.close()\">Fechar janela</button>\
+</div></body></html>";
 
 fn http_response(status: &str, body: &str) -> Vec<u8> {
     format!(
@@ -73,20 +119,53 @@ pub async fn begin_sso_listener() -> Result<u16, String> {
 
     let (tx, rx) = mpsc::channel::<String>(1);
 
-    // Save rx into LISTENERS
+    // Tenta primeiro a porta fixa 1421. Se falhar (ex: Windows Excluded Port Range
+    // bloqueia 1421-1520 com os error 10013), faz fallback para porta dinâmica (0)
+    // onde o SO escolhe uma porta livre automaticamente.
+    let listener = {
+        let fixed_addr = format!("127.0.0.1:{SSO_PORT}");
+        match TcpListener::bind(&fixed_addr).await {
+            Ok(l) => {
+                eprintln!("[SSO] Listener bound to fixed port {SSO_PORT}");
+                l
+            }
+            Err(fixed_err) => {
+                eprintln!(
+                    "[SSO] Failed to bind fixed port {SSO_PORT}: {}. Falling back to dynamic port...",
+                    fixed_err
+                );
+                let dynamic_addr = "127.0.0.1:0";
+                TcpListener::bind(dynamic_addr)
+                    .await
+                    .map_err(|dyn_err| {
+                        format!(
+                            "falha ao bindar listener SSO: porta fixa {SSO_PORT} ({fixed_err}) e porta dinâmica ({dyn_err})"
+                        )
+                    })?
+            }
+        }
+    };
+
+    let actual_port = listener
+        .local_addr()
+        .map(|a| a.port())
+        .unwrap_or(SSO_PORT);
+    if actual_port != SSO_PORT {
+        eprintln!(
+            "[SSO] WARNING: Using dynamic port {actual_port} instead of {SSO_PORT}. \
+             Synapse redirect_uri must include http://127.0.0.1:{actual_port}/callback for SSO to work."
+        );
+    }
+    eprintln!("[SSO] Listener started successfully on port {actual_port} (IPv4 127.0.0.1)");
+
+    // Save rx into LISTENERS using the ACTUAL port (not SSO_PORT) so that
+    // finish_sso_listener(actual_port) finds the correct receiver.
     {
         let mut listeners = LISTENERS
             .lock()
             .map_err(|_| "mutex do listener SSO envenenado".to_string())?;
-        listeners.insert(SSO_PORT, rx);
+        listeners.insert(actual_port, rx);
     }
-
-    let addr = format!("127.0.0.1:{SSO_PORT}");
-    let listener = TcpListener::bind(&addr)
-        .await
-        .map_err(|e| format!("falha ao bindar listener SSO na porta {SSO_PORT}: {e}"))?;
-
-    eprintln!("[SSO] Listener started successfully on port {SSO_PORT} (IPv4 127.0.0.1)");
 
     let join_handle = tokio::spawn(async move {
         accept_loop(listener, tx).await;
@@ -96,7 +175,7 @@ pub async fn begin_sso_listener() -> Result<u16, String> {
         *lock = Some(join_handle.abort_handle());
     }
 
-    Ok(SSO_PORT)
+    Ok(actual_port)
 }
 
 /// Consumes the listener registered for `port` and resolves with the
@@ -330,7 +409,7 @@ mod tests {
         client.read_to_end(&mut res).await.expect("must read response to end without disconnect error");
         let res_str = String::from_utf8_lossy(&res);
         assert!(res_str.starts_with("HTTP/1.1 200 OK"), "Expected 200 OK, got: {}", res_str);
-        assert!(res_str.contains("Login conclu"), "Response must contain Login concluído");
+        assert!(res_str.contains("Conexão autorizada"), "Response must contain Conexão autorizada");
 
         let code = finish_sso_listener(port).await.expect("must receive code");
         assert_eq!(code, "syl_test_integration_token_123");

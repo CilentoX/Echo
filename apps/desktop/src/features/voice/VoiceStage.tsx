@@ -138,9 +138,6 @@ export default function VoiceStage({
   const setHeadphonesDevice = useSettingsStore((s) => s.setHeadphonesDevice);
   const participantVolumes = useSettingsStore((s) => s.participantVolumes);
   const screenShareVolumes = useSettingsStore((s) => s.screenShareVolumes);
-  const noiseSuppression = useSettingsStore((s) => s.noiseSuppression);
-  const echoCancellation = useSettingsStore((s) => s.echoCancellation);
-  const autoGainControl = useSettingsStore((s) => s.autoGainControl);
   const inputMode = useSettingsStore((s) => s.inputMode);
   const [webcamPosition, setWebcamPosition] = useState<{ xPercent: number; yPercent: number }>({
     xPercent: 74,
@@ -923,6 +920,8 @@ export default function VoiceStage({
                       <MxcImage
                         mxcUrl={memberAvatar}
                         alt={memberNick}
+                        name={memberNick}
+                        userId={participant.userId}
                         className={`h-20 w-20 rounded-full object-cover shadow-lg transition-all duration-150 ${
                           participantSpeaking
                             ? "ring-4 ring-online shadow-[0_0_30px_rgba(16,185,129,0.5)] border-online/50 scale-[1.03] animate-speaking-ring"
@@ -1448,111 +1447,43 @@ export default function VoiceStage({
       data-testid="voice-stage"
       className="flex flex-1 flex-col h-full w-full overflow-hidden bg-bg font-ui select-none"
     >
-      {/* Header do Canal de Áudio (Estritamente de Voz) */}
+      {/* Header do Canal de Áudio — Estilo original com foco central (commit 129fd1a) */}
       <header className="flex h-12 w-full shrink-0 items-center justify-between border-b border-bd-subtle bg-surf/80 px-4 backdrop-blur-md z-10">
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Esquerda: Ícone em caixa + Nome + Badge de status passivo */}
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-online/10 text-online border border-online/20 shadow-xs shrink-0">
             <SpeakerHigh size={18} weight="bold" />
           </div>
+
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-display text-sm font-bold text-txt truncate">
                 {channelName}
               </h1>
+              {/* Badge de status passivo — não clicável, diagnóstico vai para UserBar */}
               {isConnecting ? (
                 <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-semibold text-amber-400 shadow-xs animate-pulse">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-ping" />
-                  <span>Conectando à voz...</span>
+                  <span>Conectando...</span>
                 </span>
               ) : (
-                <Popover open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen}>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      title="Clique para ver detalhes de conexão e diagnóstico"
-                      aria-label="Diagnóstico da conexão de voz"
-                      className="cursor-pointer flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-online/15 border border-online/30 text-[10px] font-semibold text-online shadow-xs hover:bg-online/25 active:scale-95 transition-all"
-                    >
-                      <ConnectionIcon size={14} weight="bold" className={connectionColor} />
-                      <span>Voz Conectada</span>
-                      <span className={`font-mono text-[9px] ml-1 ${connectionColor}`}>({pingMs}ms)</span>
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    side="bottom"
-                    align="start"
-                    sideOffset={6}
-                    className="w-72 p-3.5 rounded-2xl bg-[#12161f] border border-white/[0.08] text-txt shadow-2xl space-y-3 z-50 text-xs"
-                  >
-                    <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
-                      <span className="font-semibold text-txt flex items-center gap-1.5">
-                        <ConnectionIcon size={16} className={connectionColor} weight="bold" />
-                        Diagnóstico da Conexão
-                      </span>
-                      <span className={`font-mono text-[11px] font-bold ${connectionColor}`}>
-                        {pingMs}ms
-                      </span>
-                    </div>
-
-                    <div className="space-y-1.5 text-[11px]">
-                      <div className="flex justify-between">
-                        <span className="text-mut">Transporte</span>
-                        <span className="font-medium text-acc">
-                          {voiceTransport.getMode() === "livekit" ? "LiveKit SFU" : "WebRTC Mesh"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Servidor SFU</span>
-                        <span className="font-mono text-txt/80">livekit.litteris.online</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Qualidade do Sinal</span>
-                        <span className="font-medium text-txt capitalize">{connectionQuality}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Codec de Voz</span>
-                        <span className="font-mono text-txt/80">Opus HD (48kHz)</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Captura de Áudio</span>
-                        <span className="font-medium text-txt">
-                          {inputMode === "push_to_talk" ? "Push-to-Talk" : "Detecção de Voz (VAD)"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Filtro de Ruído</span>
-                        <span className={`font-medium ${noiseSuppression ? "text-online" : "text-mut"}`}>
-                          {noiseSuppression ? "Ativo" : "Desativado"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Cancelamento de Eco</span>
-                        <span className={`font-medium ${echoCancellation ? "text-online" : "text-mut"}`}>
-                          {echoCancellation ? "Ativo" : "Desativado"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-mut">Ganho Automático</span>
-                        <span className={`font-medium ${autoGainControl ? "text-online" : "text-mut"}`}>
-                          {autoGainControl ? "Ativo" : "Desativado"}
-                        </span>
-                      </div>
-                    </div>
-                  </PopoverContent>
-                </Popover>
+                <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-online/15 border border-online/30 text-[10px] font-semibold text-online shadow-xs">
+                  <ConnectionIcon size={12} weight="bold" className={connectionColor} />
+                  <span>Voz Conectada</span>
+                </span>
               )}
-              {!canSpeak && (
-                <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-semibold text-amber-400">
-                  Modo Ouvinte
+              {!canSpeak && !isConnecting && (
+                <span className="text-[10px] font-medium text-amber-400/80 bg-amber-500/10 px-1.5 py-0.5 rounded">
+                  Ouvinte
                 </span>
               )}
             </div>
-            {topic && <p className="text-[11px] text-mut truncate">{topic}</p>}
+            {topic && <p className="text-[11px] text-mut truncate mt-0.5">{topic}</p>}
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Badge de quantidade de membros no áudio */}
+        {/* Direita: Participantes + Desconectar (diagnóstico movido para UserBar) */}
+        <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs text-mut/80 font-medium bg-surf2/80 px-2.5 py-1 rounded-xl border border-bd-subtle">
             {participants.length} membro(s) no áudio
           </span>
@@ -1572,33 +1503,6 @@ export default function VoiceStage({
 
       {/* Conteúdo Principal: Palco 100% de Áudio com Cards dos Participantes */}
       <div className="flex flex-1 min-h-0 w-full flex-col justify-between overflow-y-auto p-6 scrollbar-thin">
-        {/* Banner de Status de Conectividade de Voz */}
-        {isConnecting ? (
-          <div className="mb-4 flex items-center justify-between px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-300 animate-pulse">
-            <div className="flex items-center gap-2.5">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500" />
-              </span>
-              <span className="font-semibold">Conectando aos servidores de voz...</span>
-              <span className="text-white/60 hidden sm:inline">Sincronizando áudio em tempo real.</span>
-            </div>
-            <span className="text-[11px] font-mono text-amber-400/80 font-medium">Aguarde...</span>
-          </div>
-        ) : isConnected ? (
-          <div className="mb-4 flex items-center justify-between px-4 py-2.5 rounded-xl bg-online/10 border border-online/25 text-xs text-online animate-in fade-in duration-200">
-            <div className="flex items-center gap-2.5">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-online" />
-              </span>
-              <span className="font-semibold">Voz conectada!</span>
-              <span className="text-white/70 hidden sm:inline">Você já pode falar e ouvir os participantes da chamada.</span>
-            </div>
-            <span className="text-[11px] font-mono text-online font-bold bg-online/15 px-2 py-0.5 rounded-md border border-online/30">
-              {pingMs > 0 ? `${pingMs}ms` : "Pronto"}
-            </span>
-          </div>
-        ) : null}
 
         {participants.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center text-center max-w-md mx-auto my-auto animate-in fade-in-0 duration-200">
@@ -1643,52 +1547,52 @@ export default function VoiceStage({
           </div>
         )}
 
-        {/* Floating Soundboard Notification Badge */}
+        {/* Floating Soundboard Notification Badge — Impeccable: SVG only, no emojis */}
         {lastSound && (
           <div className="flex justify-center w-full mb-2 animate-in fade-in-0 slide-in-from-bottom-2 duration-150">
-            <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-acc/15 border border-acc/30 text-acc text-xs font-semibold shadow-lg backdrop-blur-md">
-              <span className="text-base">{lastSound.emoji}</span>
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-acc/15 border border-acc/25 text-acc text-[11px] font-semibold shadow-lg backdrop-blur-md">
+              <Waveform size={14} weight="bold" />
               <span>{lastSound.name}</span>
             </div>
           </div>
         )}
 
-        {/* Barra Flutuante Inferior de Controles de Áudio (Ergonomia Discord) */}
-        <div className="mt-4 flex justify-center w-full">
-          <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-card-bg/95 border border-bd-subtle backdrop-blur-xl shadow-2xl">
-            {/* Botão Microfone (Mudo / Desmudo) */}
+        {/* Barra Flutuante Inferior de Controles de Áudio — Impeccable Craft Floor */}
+        <div className="mt-auto pt-4 pb-2 flex justify-center w-full">
+          <div className="flex items-center gap-1 px-2 py-1.5 rounded-2xl bg-surf/90 border border-white/[0.06] backdrop-blur-xl shadow-2xl">
+            {/* Botão Microfone */}
             <button
               type="button"
               disabled={!canSpeak}
               onClick={() => canSpeak && toggleMute()}
-              aria-label={!canSpeak ? "Modo ouvinte: sem permissão para falar" : isMyMuted ? "Ativar microfone" : "Silenciar microfone"}
-              title={!canSpeak ? "Modo ouvinte: sem permissão para falar" : isMyMuted ? "Ativar microfone" : "Silenciar microfone"}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-95 ${
+              aria-label={!canSpeak ? "Modo ouvinte" : isMyMuted ? "Ativar microfone" : "Silenciar microfone"}
+              title={!canSpeak ? "Modo ouvinte" : isMyMuted ? "Ativar microfone" : "Silenciar"}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 ${
                 !canSpeak
-                  ? "cursor-not-allowed opacity-40 bg-white/[0.04] text-mut border border-bd-subtle"
+                  ? "cursor-not-allowed opacity-40 bg-white/[0.03] text-mut"
                   : isMyMuted
-                    ? "cursor-pointer bg-err text-white shadow-md shadow-err/20 hover:bg-err-press"
+                    ? "cursor-pointer bg-err/15 text-err border border-err/25 hover:bg-err/25"
                     : isSpeaking
-                      ? "cursor-pointer bg-online/25 text-online border border-online/50 shadow-md shadow-online/30 animate-speaking-ring"
-                      : "cursor-pointer bg-online/10 text-online hover:bg-online/20 border border-online/30"
+                      ? "cursor-pointer bg-online/20 text-online border border-online/40 shadow-[0_0_8px_rgba(16,185,129,0.3)]"
+                      : "cursor-pointer text-txt hover:bg-white/[0.08]"
               }`}
             >
-              {isMyMuted || !canSpeak ? <MicrophoneSlash size={18} weight="bold" /> : <Microphone size={18} weight="fill" />}
+              {isMyMuted || !canSpeak ? <MicrophoneSlash size={17} weight="bold" /> : <Microphone size={17} weight="fill" />}
             </button>
 
-            {/* Botão Fone de Ouvido (Ensurdecer) */}
+            {/* Botão Fone de Ouvido */}
             <button
               type="button"
               onClick={() => toggleDeafen()}
               aria-label={isMyDeafened ? "Reativar áudio" : "Ensurdecer"}
               title={isMyDeafened ? "Reativar áudio" : "Ensurdecer"}
-              className={`cursor-pointer flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-95 ${
+              className={`cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 ${
                 isMyDeafened
-                  ? "bg-err text-white shadow-md shadow-err/20 hover:bg-err-press"
-                  : "bg-online/10 text-online hover:bg-online/20 border border-online/30"
+                  ? "bg-err/15 text-err border border-err/25 hover:bg-err/25"
+                  : "text-txt hover:bg-white/[0.08]"
               }`}
             >
-              <Headphones size={18} weight={isMyDeafened ? "bold" : "fill"} />
+              <Headphones size={17} weight={isMyDeafened ? "bold" : "fill"} />
             </button>
 
             {/* Soundboard Comunitário */}
@@ -1717,29 +1621,29 @@ export default function VoiceStage({
               onClick={handleToggleCamera}
               aria-label={isCameraOn ? "Desativar câmera" : "Ativar câmera"}
               title={isCameraOn ? "Desativar câmera" : "Ativar câmera"}
-              className={`cursor-pointer flex h-10 w-10 items-center justify-center rounded-xl transition-all active:scale-95 ${
+              className={`cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-150 active:scale-95 ${
                 isCameraOn
-                  ? "bg-online text-bg font-bold shadow-md shadow-online/30 border border-online"
-                  : "bg-white/[0.06] text-txt hover:bg-white/[0.12] border border-bd-subtle"
+                  ? "bg-online/20 text-online border border-online/40"
+                  : "text-txt hover:bg-white/[0.08]"
               }`}
             >
-              {isCameraOn ? <VideoCamera size={18} weight="bold" /> : <VideoCameraSlash size={18} weight="bold" />}
+              {isCameraOn ? <VideoCamera size={17} weight="bold" /> : <VideoCameraSlash size={17} weight="bold" />}
             </button>
 
             {/* Botão Compartilhar Tela */}
             <button
               type="button"
               onClick={handleToggleScreenShare}
-              aria-label={isScreenSharing ? "Parar de compartilhar tela" : "Compartilhar tela"}
-              title={isScreenSharing ? "Parar de compartilhar tela" : "Compartilhar tela"}
-              className={`cursor-pointer flex h-10 items-center gap-1.5 px-3 rounded-xl transition-all active:scale-95 text-xs font-semibold ${
+              aria-label={isScreenSharing ? "Parar compartilhamento" : "Compartilhar tela"}
+              title={isScreenSharing ? "Parar compartilhamento" : "Compartilhar tela"}
+              className={`cursor-pointer flex h-9 items-center gap-1.5 px-2.5 rounded-xl transition-all duration-150 active:scale-95 text-[11px] font-semibold ${
                 isScreenSharing
-                  ? "bg-acc text-bg shadow-md shadow-acc/30 border border-acc"
-                  : "bg-white/[0.06] text-txt hover:bg-white/[0.12] border border-bd-subtle"
+                  ? "bg-acc/20 text-acc border border-acc/30"
+                  : "text-txt hover:bg-white/[0.08]"
               }`}
             >
-              <Screencast size={18} weight="bold" />
-              <span className="hidden sm:inline">{isScreenSharing ? "Compartilhando" : "Compartilhar Tela"}</span>
+              <Screencast size={17} weight="bold" />
+              <span className="hidden sm:inline">{isScreenSharing ? "Compartilhando" : "Tela"}</span>
             </button>
 
             {/* Botão Configurações de Áudio */}
@@ -1748,10 +1652,10 @@ export default function VoiceStage({
                 <button
                   type="button"
                   aria-label="Configurações de áudio"
-                  title="Selecionar microfone e alto-falante"
-                  className="cursor-pointer flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-txt hover:bg-white/[0.12] border border-bd-subtle transition-all active:scale-95"
+                  title="Dispositivos de áudio"
+                  className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl text-mut hover:text-txt hover:bg-white/[0.08] transition-all duration-150 active:scale-95"
                 >
-                  <Gear size={18} weight="bold" />
+                  <Gear size={17} weight="bold" />
                 </button>
               </PopoverTrigger>
               <PopoverContent side="top" align="center" sideOffset={12} className="w-72 p-4 rounded-2xl bg-card-bg border border-bd-subtle shadow-2xl backdrop-blur-xl">
@@ -1801,18 +1705,17 @@ export default function VoiceStage({
               </PopoverContent>
             </Popover>
 
-            <div className="h-6 w-[1px] bg-bd-subtle mx-1" />
+            <div className="h-5 w-[1px] bg-white/[0.08] mx-0.5" />
 
-            {/* Botão Desconectar da Chamada */}
+            {/* Botão Desconectar */}
             <button
               type="button"
               onClick={handleDisconnect}
-              aria-label="Desconectar da chamada de voz"
-              title="Desconectar da chamada de voz e voltar para o canal de texto"
-              className="cursor-pointer flex h-10 px-3.5 items-center gap-1.5 rounded-xl bg-err/15 text-err border border-err/30 hover:bg-err hover:text-white transition-all active:scale-95 text-xs font-semibold shadow-xs"
+              aria-label="Desconectar da chamada"
+              title="Desconectar e voltar ao canal de texto"
+              className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl bg-err/10 text-err/80 border border-err/20 hover:bg-err hover:text-white transition-all duration-150 active:scale-95"
             >
-              <PhoneDisconnect size={17} weight="bold" />
-              <span className="hidden sm:inline">Desconectar</span>
+              <PhoneDisconnect size={16} weight="bold" />
             </button>
           </div>
         </div>

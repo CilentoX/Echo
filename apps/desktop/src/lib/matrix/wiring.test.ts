@@ -72,7 +72,7 @@ function resetStores() {
     activeGuildId: null,
     activeChannelId: null,
     typingUsers: {},
-    presence: {},
+    presenceByUserId: {},
   });
   useNotificationStore.getState().clearAll();
   // Reset wiring internal state

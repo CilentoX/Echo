@@ -1003,7 +1003,7 @@ export default function ChannelSidebar({
     <aside
       data-column="sidebar"
       aria-label="Canais"
-      className={`flex w-[232px] shrink-0 flex-col border-r border-bd-subtle bg-surf ${
+      className={`flex w-[248px] shrink-0 flex-col border-r border-bd-subtle bg-surf ${
         overlay
           ? "fixed inset-y-0 left-[72px] z-20 shadow-2xl shadow-black/80"
           : "h-full"

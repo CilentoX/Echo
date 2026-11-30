@@ -1,0 +1,13 @@
+[target.x86_64-pc-windows-gnu]
+linker = "F:\\llvm-mingw\\llvm-mingw-20240619-ucrt-x86_64\\bin\\x86_64-w64-mingw32-clang.exe"
+rustflags = [
+    "-C", "link-arg=-fuse-ld=lld",
+    "-C", "link-arg=-Wl,--allow-multiple-definition",
+    "-C", "link-arg=-LF:\\rustup\\toolchains\\stable-x86_64-pc-windows-gnu\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\self-contained"
+]
+
+[build]
+target = "x86_64-pc-windows-gnu"
+
+[env]
+LIBRARY_PATH = "F:\\rustup\\toolchains\\stable-x86_64-pc-windows-gnu\\lib\\rustlib\\x86_64-pc-windows-gnu\\lib\\self-contained"

@@ -140,6 +140,8 @@ export function VoiceParticipantItem({
                   <MxcImage
                     mxcUrl={effectiveAvatar}
                     alt={effectiveNick}
+                    name={effectiveNick}
+                    userId={participant.userId}
                     className={`h-5 w-5 rounded-full object-cover transition-all ${
                       participantSpeaking
                         ? "ring-2 ring-online shadow-sm shadow-online/60 animate-pulse"

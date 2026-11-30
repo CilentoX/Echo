@@ -75,7 +75,7 @@ describe("MemberDropdownContent - Redesign UI/UX", () => {
     useUiStore.setState({
       myUserId: "@lucas:litteris.online",
       activeGuildId: "guild_alpha",
-      presence: {
+      presenceByUserId: {
         "@amigo:litteris.online": "online",
         "@lucas:litteris.online": "online",
       },

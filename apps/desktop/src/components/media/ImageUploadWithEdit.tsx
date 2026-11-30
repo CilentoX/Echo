@@ -7,6 +7,7 @@ import { useUiStore } from "@/stores/uiStore"
 import { mxcToHttp } from "@/lib/media/mxc"
 import { getImageSize } from "@/lib/media/imagePresets"
 import { UploadSimple } from "@phosphor-icons/react"
+import { getProfileMock } from "@/lib/profile/profileMock"
 
 export interface ImageUploadWithEditProps {
   value: string | null
@@ -96,25 +97,7 @@ const ImageUploadWithEdit = function ImageUploadWithEdit({
 
   const maxSizeBytes = maxSizeMB * 1024 * 1024
 
-  // Cores estilo Discord para o círculo de fallback (iniciais)
-  const FALLBACK_COLORS = [
-    "bg-red-500", "bg-orange-500", "bg-amber-500", "bg-yellow-500",
-    "bg-lime-500", "bg-green-500", "bg-emerald-500", "bg-teal-500",
-    "bg-cyan-500", "bg-blue-500", "bg-indigo-500", "bg-violet-500",
-    "bg-purple-500", "bg-fuchsia-500", "bg-pink-500", "bg-rose-500",
-  ]
-
-  /// Gera uma classe de cor baseada no hash do texto (iniciais).
-  /// Sempre retorna a mesma cor para o mesmo texto.
-  const fallbackColorClass = useMemo(() => {
-    if (!initials) return FALLBACK_COLORS[0]
-    let hash = 0
-    for (let i = 0; i < initials.length; i++) {
-      hash = initials.charCodeAt(i) + ((hash << 5) - hash)
-    }
-    const index = Math.abs(hash) % FALLBACK_COLORS.length
-    return FALLBACK_COLORS[index]
-  }, [initials])
+  const profileMock = useMemo(() => getProfileMock(myUserId, initials), [myUserId, initials])
 
   const displaySrc = useMemo(() => {
     if (previewObjUrl) return previewObjUrl
@@ -384,8 +367,8 @@ const ImageUploadWithEdit = function ImageUploadWithEdit({
           <>
             {initials && type === "avatar" && (
               <span
-                className={`absolute inset-0 flex items-center justify-center ${fallbackColorClass} text-txt font-bold uppercase tracking-tighter leading-none select-none drop-shadow-lg`}
-                style={{ fontSize: 24 }}
+                className={`absolute inset-0 flex items-center justify-center font-display font-bold uppercase select-none drop-shadow-md text-white`}
+                style={{ fontSize: 24, ...profileMock.avatarStyle }}
               >
                 {initials.slice(0, 2).toUpperCase()}
               </span>
@@ -393,9 +376,19 @@ const ImageUploadWithEdit = function ImageUploadWithEdit({
             {(!initials || type !== "avatar") && (
               <>
                 {type === "banner" ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center dark:bg-gradient-to-br dark:from-indigo-950/60 dark:via-purple-950/40 dark:to-slate-950 bg-gradient-to-br from-slate-200 via-zinc-100 to-slate-100">
+                  <div
+                    className="absolute inset-0 flex flex-col items-center justify-center transition-all"
+                    style={profileMock.bannerStyle}
+                  >
+                    <div
+                      className="absolute inset-0 opacity-[0.04] pointer-events-none"
+                      style={{
+                        backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)",
+                        backgroundSize: "24px 24px",
+                      }}
+                    />
                     {editable && (
-                      <div className="flex items-center gap-2 rounded-xl bg-black/50 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-md group-hover:bg-black/70 transition-all shadow-md border border-white/10 cursor-pointer">
+                      <div className="relative z-10 flex items-center gap-2 rounded-xl bg-black/50 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-md group-hover:bg-black/70 transition-all shadow-md border border-white/10 cursor-pointer">
                         <Camera size={16} />
                         <span>{placeholder || "Adicionar banner"}</span>
                       </div>

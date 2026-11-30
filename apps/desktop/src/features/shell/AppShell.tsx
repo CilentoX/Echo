@@ -257,7 +257,16 @@ export default function AppShell({
     };
   }, []);
 
-  // VoiceConnectionBar movido para a dock full-width (fora da sidebar)
+  const sidebarFooter = (
+    <div className="flex flex-col shrink-0">
+      <VoiceConnectionBar onOpenVoiceSettings={() => setProfileOpen(true, "voice")} />
+      <UserBar
+        onOpenProfile={() => setProfileOpen(true, "profile")}
+        onOpenSettings={() => setProfileOpen(true, "appearance")}
+        onOpenVoiceSettings={() => setProfileOpen(true, "voice")}
+      />
+    </div>
+  );
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-bg font-ui text-txt">
@@ -276,10 +285,11 @@ export default function AppShell({
               <HomeSidebar
                 variant="overlay"
                 onClose={() => setSidebarOpen(false)}
+                footer={sidebarFooter}
               />
             )
           ) : (
-            <HomeSidebar />
+            <HomeSidebar footer={sidebarFooter} />
           )
         ) : (
           sidebarOverlay ? (
@@ -289,12 +299,14 @@ export default function AppShell({
                 onClose={() => setSidebarOpen(false)}
                 onOpenProfile={() => setProfileOpen(true, "profile")}
                 onOpenSettings={() => setProfileOpen(true, "appearance")}
+                footer={sidebarFooter}
               />
             )
           ) : (
             <ChannelSidebar
               onOpenProfile={() => setProfileOpen(true, "profile")}
               onOpenSettings={() => setProfileOpen(true, "appearance")}
+              footer={sidebarFooter}
             />
           )
         )}
@@ -362,17 +374,6 @@ export default function AppShell({
             )
           )
         )}
-      </div>
-
-      {/* Dock Inferior Persistente ("___") — full-width, identidade Echo */}
-      {/* Dock Inferior Persistente ("___") — full-width, identidade Echo */}
-      <div className="flex w-full flex-col shrink-0">
-        <VoiceConnectionBar onOpenVoiceSettings={() => setProfileOpen(true, "voice")} />
-        <UserBar
-          onOpenProfile={() => setProfileOpen(true, "profile")}
-          onOpenSettings={() => setProfileOpen(true, "appearance")}
-          onOpenVoiceSettings={() => setProfileOpen(true, "voice")}
-        />
       </div>
 
       <SyncStatusIndicator />
