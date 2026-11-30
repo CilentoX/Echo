@@ -499,6 +499,7 @@ export default function GuildSettingsModal({
       });
       const updated = [...roles, newRole];
       setRoles(updated);
+      setGuildRoles(guild.guildId, updated);
       selectRole(newRole);
     } catch {
       setErrorMessage("Falha ao criar novo cargo.");
@@ -518,6 +519,7 @@ export default function GuildSettingsModal({
       });
       setRoles(roles.map((r) => (r.id === selectedRoleId ? updated : r)));
       setStatusMessage("Cargo atualizado!");
+      setGuildRoles(guild.guildId, roles.map((r) => (r.id === selectedRoleId ? updated : r)));
       setTimeout(() => setStatusMessage(null), 2500);
     } catch {
       setErrorMessage("Falha ao salvar cargo.");
@@ -533,6 +535,7 @@ export default function GuildSettingsModal({
       setRoles(nextRoles);
       if (selectedRoleId === roleId) {
         if (nextRoles.length > 0) selectRole(nextRoles[0]);
+      setGuildRoles(guild.guildId, nextRoles);
         else setSelectedRoleId(null);
       }
     } catch {
