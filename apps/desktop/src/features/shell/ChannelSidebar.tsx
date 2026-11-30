@@ -674,6 +674,18 @@ export default function ChannelSidebar({
   const handleCreateDynamicVoiceRoom = () => {
     if (!activeGuildId || !activeGuild) return;
 
+    // Clean up orphaned temporary voice channels (created locally but never persisted or abandoned)
+ const existingChannels = (allChannels as ChannelSummary[]) || [];
+ const orphanedTempChannels = existingChannels.filter(
+ (c) => c.isTemporary && c.channelId.startsWith("temp-voice-")
+ );
+ if (orphanedTempChannels.length > 0) {
+ const cleanedChannels = existingChannels.filter(
+ (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-"))
+ );
+ setChannels(activeGuildId, cleanedChannels);
+ }
+
     const myGuildNick = effectiveUserId ? guildProfiles?.[effectiveUserId]?.nickname : undefined;
     const myEffectiveName =
       myGuildNick || profileDisplayName || effectiveUserId.split(":")[0].replace("@", "") || "Você";
@@ -794,6 +806,41 @@ export default function ChannelSidebar({
       window.removeEventListener("focus", onWindowFocus);
     };
   }, [activeGuildId]);
+ // Auto-cleanup temporary voice channels on disconnect
+ // Removes local-only temp channels (temp-voice-*) when user leaves them
+ useEffect(() => {
+ if (!activeGuildId || activeGuildId === "home") return;
+ const currentChannels = useSyncStore.getState().channelsByGuild[activeGuildId] || [];
+ const activeChId = useUiStore.getState().activeChannelId;
+ const connected = useVoiceStore.getState().isConnected;
+
+ // If not connected and there are orphaned temp channels, clean them up
+ if (!connected) {
+ const orphanedTemps = currentChannels.filter(
+ (c) => c.isTemporary && c.channelId.startsWith("temp-voice-")
+ );
+ if (orphanedTemps.length > 0) {
+ const cleaned = currentChannels.filter(
+ (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-"))
+ );
+ setChannels(activeGuildId, cleaned);
+ }
+ }
+
+ // If connected but active channel changed away from a temp channel,
+ // remove the old temp channel if it's still marked as temporary
+ if (connected && activeChId) {
+ const staleTemps = currentChannels.filter(
+ (c) => c.isTemporary && c.channelId.startsWith("temp-voice-") && c.channelId !== activeChId
+ );
+ if (staleTemps.length > 0) {
+ const cleaned = currentChannels.filter(
+ (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-") && c.channelId !== activeChId)
+ );
+ setChannels(activeGuildId, cleaned);
+ }
+ }
+ }, [activeGuildId, setChannels]);
 
   // Sincroniza participantes de salas de voz da guilda em tempo real via SSE (sem polling HTTP!)
   useEffect(() => {
@@ -954,12 +1001,12 @@ export default function ChannelSidebar({
   // Busca o banner e detalhes adicionais da guilda caso ainda não estejam em cache
   useEffect(() => {
     if (!activeGuildId || activeGuildId === "home") return;
-    if (activeGuild && activeGuild.bannerUrl === undefined) {
+    if (activeGuild && (!activeGuild.bannerUrl || !activeGuild.avatarUrl)) {
       if (typeof matrixService.getGuildProfile === "function") {
         void matrixService
           .getGuildProfile(activeGuildId)
           .then((profile) => {
-            if (profile?.bannerUrl) {
+            if (profile?.bannerUrl || profile?.avatarUrl) {
               useSyncStore.getState().setGuilds(
                 useSyncStore.getState().guilds.map((g) =>
                   g.guildId === activeGuildId
