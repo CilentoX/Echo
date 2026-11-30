@@ -533,9 +533,9 @@ export default function GuildSettingsModal({
       await echoApi.deleteGuildRole(guild.guildId, roleId);
       const nextRoles = roles.filter((r) => r.id !== roleId);
       setRoles(nextRoles);
+      setGuildRoles(guild.guildId, nextRoles);
       if (selectedRoleId === roleId) {
         if (nextRoles.length > 0) selectRole(nextRoles[0]);
-      setGuildRoles(guild.guildId, nextRoles);
         else setSelectedRoleId(null);
       }
     } catch {
