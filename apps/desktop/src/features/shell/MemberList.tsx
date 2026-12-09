@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useSyncStore, selectMembers } from "@/stores/syncStore";
 import type { MemberSummary } from "@/lib/matrix/types";
+import type { GuildRole } from "@/lib/api/echoApi";
 import { useUiStore } from "@/stores/uiStore";
 import { useProfileStore } from "@/stores/profileStore";
 import { useVoiceStore } from "@/stores/voiceStore";
@@ -16,6 +17,12 @@ export interface MemberListProps {
   /** `overlay` flutua acima do chat abaixo 1150px; `static` é a coluna dockada. */
   variant?: "static" | "overlay";
   onClose?: () => void;
+}
+
+/** Seção de membros agrupados por um cargo hoisted da guilda (estilo Discord). */
+interface RoleGroupEntry {
+  role: GuildRole;
+  items: MemberSummary[];
 }
 
 /**
@@ -64,6 +71,11 @@ export default function MemberList({
   const guildProfiles = useSyncStore((state) =>
     activeGuildId && activeGuildId !== "home" ? state.guildMemberProfiles[activeGuildId] : undefined,
   );
+
+  const guildRoles = useSyncStore((state) =>
+    activeGuildId && activeGuildId !== "home" ? state.guildRoles[activeGuildId] : undefined,
+  );
+  const guildMemberRolesByGuild = useSyncStore((state) => state.guildMemberRoles);
 
   // Membros do canal ativo (se houver), como array mutável.
   const channelMembers = useSyncStore(selectMembers(activeChannelId ?? ""));
@@ -137,7 +149,29 @@ export default function MemberList({
   const [search, setSearch] = useState("");
   const [openMemberId, setOpenMemberId] = useState<string | null>(null);
 
-  // Agrupa membros por status de presença em tempo real.
+  // Cargos hoisted da guilda ativa, ordenados por hierarquia (maior posição primeiro).
+  const hoistedRoles = useMemo<GuildRole[]>(() => {
+    if (!guildRoles) return [];
+    return guildRoles
+      .filter((r) => r.isHoisted)
+      .sort((a, b) => b.position - a.position);
+  }, [guildRoles]);
+
+  // Cargos de cada membro na guilda (userId -> roleIds[]).
+  const memberRoleIds = useMemo<Record<string, string[]>>(
+    () =>
+      activeGuildId && activeGuildId !== "home"
+        ? guildMemberRolesByGuild[activeGuildId] ?? {}
+        : {},
+    [guildMemberRolesByGuild, activeGuildId],
+  );
+
+  /**
+   * Agrupa membros estilo Discord:
+   * - Online com cargo hoisted vai para o grupo do cargo mais alto.
+   * - Demais online (incl. não perturbe) vão para "Online".
+   * - Offline sempre no final, independente de cargos.
+   */
   const grouped = useMemo(() => {
     const query = search.toLowerCase().trim();
     const list = members.filter((m) => {
@@ -146,28 +180,49 @@ export default function MemberList({
       const nome = (m.displayName || m.userId || "").toLowerCase();
       return nome.includes(query) || nick.includes(query);
     });
-    const groups: Record<string, typeof list> = {
-      online: [],
-      offline: [],
-      unavailable: [],
-      idle: [],
-    };
+
+    const roleGroups: RoleGroupEntry[] = [];
+    const online: MemberSummary[] = [];
+    const offline: MemberSummary[] = [];
+
     for (const m of list) {
       const p = getMemberPresence(m);
-      const key = p === "unavailable" ? "unavailable" : p === "online" ? "online" : "offline";
-      groups[key].push(m);
+      if (p === "online" || p === "unavailable") {
+        const roleIds = memberRoleIds[m.userId] ?? [];
+        const topHoisted = hoistedRoles.find((r) => roleIds.includes(r.id));
+        if (topHoisted) {
+          let group = roleGroups.find((g) => g.role.id === topHoisted.id);
+          if (!group) {
+            group = { role: topHoisted, items: [] };
+            roleGroups.push(group);
+          }
+          group.items.push(m);
+        } else {
+          online.push(m);
+        }
+      } else {
+        offline.push(m);
+      }
     }
-    return groups;
-  }, [members, search, presenceMap, myUserId, myPresence]);
+    roleGroups.sort((a, b) => b.role.position - a.role.position);
+    return { roleGroups, online, offline };
+  }, [members, search, guildProfiles, memberRoleIds, hoistedRoles, presenceMap, myUserId, myPresence]);
 
-  const statusOrder: Array<[string, string]> = [
-    ["online", "Online"],
-    ["unavailable", "Não perturbar"],
-    ["offline", "Offline"],
+  // Seções uniformes para o render: cargos hoisted, Online e Offline.
+  const sections: Array<{ key: string; label: string; color: string | null; items: MemberSummary[] }> = [
+    ...grouped.roleGroups.map((g) => ({
+      key: `role-${g.role.id}`,
+      label: g.role.name,
+      color: g.role.color,
+      items: g.items,
+    })),
+    { key: "online", label: "Online", color: null, items: grouped.online },
+    { key: "offline", label: "Offline", color: null, items: grouped.offline },
   ];
 
   const totalOnline =
-    grouped.online.length + grouped.unavailable.length;
+    grouped.online.length +
+    grouped.roleGroups.reduce((acc, g) => acc + g.items.length, 0);
   const totalOffline = grouped.offline.length;
 
   return (
@@ -215,14 +270,13 @@ export default function MemberList({
         </div>
       </div>
 
-      {/* Lista agrupada por status */}
+      {/* Lista agrupada estilo Discord: cargos hoisted, Online, Offline */}
       <div className="flex-1 overflow-y-auto px-2 py-2">
-        {statusOrder.map(([key, label]) => {
-          const items = grouped[key];
+        {sections.map(({ key, label, color, items }) => {
           if (items.length === 0) return null;
           return (
             <section key={key} className="mb-2">
-              <h3 className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-mut">
+              <h3 className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-mut" style={color ? { color } : undefined}>
                 {label} ({items.length})
               </h3>
               <ul>
