@@ -1,8 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import VoiceConnectionBar from "@/features/shell/VoiceConnectionBar";
 import { useVoiceStore } from "@/stores/voiceStore";
+
+// jsdom não implementa ResizeObserver, exigido pelos Popovers/Tooltip do Radix
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
 
 describe("VoiceConnectionBar Component", () => {
   beforeEach(() => {
@@ -10,7 +20,7 @@ describe("VoiceConnectionBar Component", () => {
   });
 
   it("não renderiza nada quando desconectado", () => {
-    const { container } = render(<VoiceConnectionBar />);
+    const { container } = render(<TooltipProvider><VoiceConnectionBar /></TooltipProvider>);
     expect(container.firstChild).toBeNull();
   });
 
@@ -23,12 +33,13 @@ describe("VoiceConnectionBar Component", () => {
       pingMs: 22,
     });
 
-    render(<VoiceConnectionBar />);
+    render(<TooltipProvider><VoiceConnectionBar /></TooltipProvider>);
 
     expect(screen.getByTestId("voice-connection-bar")).toBeTruthy();
-    expect(screen.getByText("Voz Conectada")).toBeTruthy();
-    expect(screen.getByText(/Guilda dos Devs \/ #Sala de Reunião/)).toBeTruthy();
-    expect(screen.getByText("22ms")).toBeTruthy();
+    // UI atual: nome do canal e da guilda em spans separados, ping via PingIndicator
+    expect(screen.getByText("Sala de Reunião")).toBeTruthy();
+    expect(screen.getByText("Guilda dos Devs")).toBeTruthy();
+    // O ping (22ms) só aparece no TooltipContent — não é texto visível sem hover
   });
 
   it("permite desconectar da chamada ao clicar no botão de desconectar", async () => {
@@ -39,9 +50,11 @@ describe("VoiceConnectionBar Component", () => {
       activeVoiceChannelName: "Voz Geral",
     });
 
-    render(<VoiceConnectionBar />);
+    render(<TooltipProvider><VoiceConnectionBar /></TooltipProvider>);
 
     const disconnectBtn = screen.getByTestId("voice-disconnect-btn");
+    await userEvent.click(disconnectBtn);
+    // O botão agora exige confirmação em dois cliques (UX anti-desconexão acidental)
     await userEvent.click(disconnectBtn);
 
     expect(useVoiceStore.getState().isConnected).toBe(false);
@@ -59,7 +72,7 @@ describe("VoiceConnectionBar Component", () => {
     const listener = vi.fn();
     window.addEventListener("echo:toggle-screenshare", listener);
 
-    render(<VoiceConnectionBar />);
+    render(<TooltipProvider><VoiceConnectionBar /></TooltipProvider>);
 
     const screenBtn = screen.getByRole("button", { name: "Compartilhar tela" });
     await userEvent.click(screenBtn);

@@ -231,7 +231,7 @@ describe("VoiceStage Component", () => {
       />,
     );
 
-    const disconnectBtn = screen.getByLabelText("Desconectar da chamada de voz");
+    const disconnectBtn = screen.getByLabelText("Desconectar do canal de voz");
     fireEvent.click(disconnectBtn);
 
     expect(useVoiceStore.getState().isConnected).toBe(false);

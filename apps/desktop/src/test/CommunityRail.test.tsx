@@ -99,15 +99,12 @@ describe("CommunityRail", () => {
     expect(screen.getByRole("button", { name: "Criar guilda" })).toBeTruthy();
   });
 
-  it("renderiza o botão de descobrir pessoas e comunidades e altera a aba ao clicar", async () => {
+  it("não renderiza mais o botão de descobrir (removido por duplicar o Home/Echo)", () => {
     render(<CommunityRail />);
 
-    const discoverBtn = screen.getByRole("button", { name: "Descobrir pessoas e comunidades" });
-    expect(discoverBtn).toBeTruthy();
-
-    await userEvent.click(discoverBtn);
-    expect(useUiStore.getState().activeGuildId).toBe("home");
-    expect(useUiStore.getState().homeTab).toBe("discover");
+    expect(
+      screen.queryByRole("button", { name: "Descobrir pessoas e comunidades" }),
+    ).toBeNull();
   });
 
   it("renderiza o botão de entrar em guilda", () => {

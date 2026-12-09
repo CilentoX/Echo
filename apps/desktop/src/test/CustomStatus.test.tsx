@@ -65,7 +65,8 @@ describe("Custom Status (Status de Atividade Personalizado)", () => {
     render(<UserBar />);
 
     expect(screen.getByText("Jogando Cyberpunk 2077")).toBeTruthy();
-    expect(screen.getByText("🎮")).toBeTruthy();
+    // Na UserBar o emoji do status é renderizado como ícone (Smiley), não como texto literal
+    expect(screen.queryByText("🎮")).toBeNull();
   });
 
   it("renderiza o status de atividade na MemberList", () => {

@@ -3,7 +3,7 @@ import { useSyncStore } from "@/stores/syncStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useFriendsStore } from "@/stores/friendsStore";
 import { useUnreadStore } from "@/stores/unreadStore";
-import { Compass, PushPin, Plus, SignIn, Sparkle } from "@phosphor-icons/react";
+import { PushPin, Plus, SignIn, Sparkle } from "@phosphor-icons/react";
 import CreateGuildModal from "@/features/guild/CreateGuildModal";
 import JoinGuildModal from "@/features/guild/JoinGuildModal";
 import GuildContextMenu from "@/features/guild/GuildContextMenu";
@@ -269,22 +269,12 @@ export default function CommunityRail({
   };
 
   const isHomeActive = (activeGuildId === "home" || !activeGuildId) && homeTab !== "discover";
-  const isDiscoverActive = (activeGuildId === "home" || !activeGuildId) && homeTab === "discover";
 
   const handleHomeClick = () => {
     setActiveGuild("home");
     setActiveChannel(null);
     setHomeTab("friends");
     useFriendsStore.getState().setSelectedFriendId(null);
-  };
-
-  const handleDiscoverClick = () => {
-    setActiveGuild("home");
-    setActiveChannel(null);
-    setHomeTab("discover");
-    useFriendsStore.getState().setSelectedFriendId(null);
-    useFriendsStore.getState().setActiveTab("discover");
-    void useFriendsStore.getState().loadDiscoveredUsers();
   };
 
   return (
@@ -309,14 +299,14 @@ export default function CommunityRail({
           onClick={handleHomeClick}
           className={`cursor-pointer flex h-12 w-12 items-center justify-center font-display text-sm transition-all duration-200 ${
             isHomeActive
-              ? "rounded-2xl bg-acc text-bg shadow-md shadow-acc/20"
+              ? "rounded-2xl bg-white/[0.08] text-txt shadow-sm ring-1 ring-acc/30"
               : "rounded-full dark:bg-white/[0.04] bg-black/[0.05] text-mut hover:rounded-2xl dark:hover:bg-white/[0.08] hover:bg-black/[0.08] hover:text-txt"
           }`}
         >
           <img
             src="/echo-logo.png"
             alt="Echo"
-            className="w-6 h-6 object-contain pointer-events-none transition-transform duration-200 group-hover:scale-110"
+            className={`w-6 h-6 object-contain pointer-events-none transition-transform duration-200 group-hover:scale-110 ${isHomeActive ? "brightness-0 invert" : ""}`}
             onError={(e) => {
               // Fallback gracioso se a imagem não carregar no ambiente
               (e.currentTarget as HTMLElement).style.display = "none";
@@ -415,30 +405,6 @@ export default function CommunityRail({
             className="cursor-pointer flex h-12 w-12 items-center justify-center rounded-full border border-dashed border-bd-subtle dark:border-white/[0.15] border-black/[0.15] text-mut hover:rounded-2xl hover:border-acc hover:text-acc hover:bg-acc/10 transition-all duration-200 active:scale-95"
           >
             <Plus size={20} aria-hidden />
-          </button>
-        </div>
-
-        {/* Botão Descobrir Pessoas e Comunidades */}
-        <div className="relative group flex items-center justify-center w-full">
-          <span
-            className={`absolute left-0 w-1 rounded-r-full bg-txt transition-all duration-200 pointer-events-none ${
-              isDiscoverActive
-                ? "h-10 opacity-100"
-                : "h-0 opacity-0 group-hover:h-5 group-hover:opacity-100"
-            }`}
-          />
-          <button
-            type="button"
-            aria-label="Descobrir pessoas e comunidades"
-            title="Descobrir pessoas e comunidades"
-            onClick={handleDiscoverClick}
-            className={`cursor-pointer flex h-12 w-12 items-center justify-center transition-all duration-200 ${
-              isDiscoverActive
-                ? "rounded-2xl bg-acc text-bg shadow-md shadow-acc/20 font-bold"
-                : "rounded-full dark:bg-white/[0.04] bg-black/[0.05] text-mut hover:rounded-2xl dark:hover:bg-white/[0.08] hover:bg-black/[0.08] hover:text-txt"
-            }`}
-          >
-            <Compass size={20} weight={isDiscoverActive ? "fill" : "regular"} aria-hidden />
           </button>
         </div>
 

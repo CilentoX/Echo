@@ -129,7 +129,7 @@ export default function VoiceStage({
 
   const [screenShareModalOpen, setScreenShareModalOpen] = useState(false);
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [_diagnosticsOpen, _setDiagnosticsOpen] = useState(false);
   const [availableMics, setAvailableMics] = useState<MediaDeviceInfo[]>([]);
   const [availableSpeakers, setAvailableSpeakers] = useState<MediaDeviceInfo[]>([]);
   const microphoneDevice = useSettingsStore((s) => s.microphoneDevice);
@@ -138,8 +138,7 @@ export default function VoiceStage({
   const setHeadphonesDevice = useSettingsStore((s) => s.setHeadphonesDevice);
   const participantVolumes = useSettingsStore((s) => s.participantVolumes);
   const screenShareVolumes = useSettingsStore((s) => s.screenShareVolumes);
-  const inputMode = useSettingsStore((s) => s.inputMode);
-  const [webcamPosition, setWebcamPosition] = useState<{ xPercent: number; yPercent: number }>({
+   const [webcamPosition, setWebcamPosition] = useState<{ xPercent: number; yPercent: number }>({
     xPercent: 74,
     yPercent: 60,
   });
@@ -583,9 +582,17 @@ export default function VoiceStage({
       void voiceTransport.setLocalCamera(null);
     }
     disconnectVoice();
-    if (channelId.startsWith("temp-voice-") && activeGuildId) {
+    const tempChannel = (channelsByGuild[activeGuildId ?? ""] ?? []).find(
+      (c) => c.channelId === channelId,
+    );
+    if ((tempChannel?.isTemporary || channelId.startsWith("temp-voice-")) && activeGuildId) {
       const existing = (channelsByGuild[activeGuildId] ?? []).filter((c) => c.channelId !== channelId);
       useSyncStore.getState().setChannels(activeGuildId, existing);
+      // Salas temporárias persistidas (channelId real + isTemporary=true) precisam ser
+      // deletadas do servidor também, senão o fetchChannels periódico as re-adiciona.
+      if (tempChannel && !channelId.startsWith("temp-voice-")) {
+        void matrixService.deleteChannel(channelId).catch(() => {});
+      }
     }
     const guildChannels = (activeGuildId ? channelsByGuild[activeGuildId] : []) ?? [];
     const firstTextChannel = guildChannels.find((c) => c.type !== "voice");

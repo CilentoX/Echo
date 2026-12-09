@@ -674,21 +674,31 @@ export default function ChannelSidebar({
   const handleCreateDynamicVoiceRoom = () => {
     if (!activeGuildId || !activeGuild) return;
 
-    // Clean up orphaned temporary voice channels (created locally but never persisted or abandoned)
- const existingChannels = (allChannels as ChannelSummary[]) || [];
- const orphanedTempChannels = existingChannels.filter(
- (c) => c.isTemporary && c.channelId.startsWith("temp-voice-")
- );
- if (orphanedTempChannels.length > 0) {
- const cleanedChannels = existingChannels.filter(
- (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-"))
- );
- setChannels(activeGuildId, cleanedChannels);
- }
-
     const myGuildNick = effectiveUserId ? guildProfiles?.[effectiveUserId]?.nickname : undefined;
     const myEffectiveName =
       myGuildNick || profileDisplayName || effectiveUserId.split(":")[0].replace("@", "") || "Você";
+
+    // Remove salas temporárias antigas do próprio usuário — tanto as locais não
+    // persistidas (temp-voice-*) quanto as já persistidas no servidor
+    // (channelId real + isTemporary=true, nome "Sala de <usuário>"), deletando-as
+    // do servidor para o fetchChannels periódico não ressuscitá-las.
+ const existingChannels = (allChannels as ChannelSummary[]) || [];
+ const myTempName = `🔊 Sala de ${myEffectiveName}`;
+ const staleTemps = existingChannels.filter(
+ (c) => c.isTemporary && (c.channelId.startsWith("temp-voice-") || c.name === myTempName)
+ );
+ if (staleTemps.length > 0) {
+ const staleIds = new Set(staleTemps.map((c) => c.channelId));
+ setChannels(
+ activeGuildId,
+ existingChannels.filter((c) => !staleIds.has(c.channelId)),
+ );
+ for (const t of staleTemps) {
+ if (!t.channelId.startsWith("temp-voice-")) {
+ void matrixService.deleteChannel(t.channelId).catch(() => {});
+ }
+ }
+ }
     const myEffectiveAvatar =
       (effectiveUserId ? guildProfiles?.[effectiveUserId]?.avatarUrl : null) ||
       profileAvatarUrl ||
@@ -807,23 +817,35 @@ export default function ChannelSidebar({
     };
   }, [activeGuildId]);
  // Auto-cleanup temporary voice channels on disconnect
- // Removes local-only temp channels (temp-voice-*) when user leaves them
+ // Removes local-only temp channels (temp-voice-*) and stale persisted temp rooms
+ // ("Sala de <usuário>", isTemporary=true) when the user leaves them
  useEffect(() => {
  if (!activeGuildId || activeGuildId === "home") return;
  const currentChannels = useSyncStore.getState().channelsByGuild[activeGuildId] || [];
  const activeChId = useUiStore.getState().activeChannelId;
  const connected = useVoiceStore.getState().isConnected;
+ const voiceChannelId = useVoiceStore.getState().activeVoiceChannelId;
+
+ // Nunca deleta a sala em que o usuário está conectado agora
+ const isStaleTemp = (c: ChannelSummary) =>
+ c.isTemporary &&
+ c.channelId !== voiceChannelId &&
+ (c.channelId.startsWith("temp-voice-") || (c.name ?? "").startsWith("🔊 Sala de "));
 
  // If not connected and there are orphaned temp channels, clean them up
  if (!connected) {
- const orphanedTemps = currentChannels.filter(
- (c) => c.isTemporary && c.channelId.startsWith("temp-voice-")
- );
+ const orphanedTemps = currentChannels.filter(isStaleTemp);
  if (orphanedTemps.length > 0) {
- const cleaned = currentChannels.filter(
- (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-"))
+ const orphanedIds = new Set(orphanedTemps.map((c) => c.channelId));
+ setChannels(
+ activeGuildId,
+ currentChannels.filter((c) => !orphanedIds.has(c.channelId)),
  );
- setChannels(activeGuildId, cleaned);
+ for (const t of orphanedTemps) {
+ if (!t.channelId.startsWith("temp-voice-")) {
+ void matrixService.deleteChannel(t.channelId).catch(() => {});
+ }
+ }
  }
  }
 
@@ -831,13 +853,19 @@ export default function ChannelSidebar({
  // remove the old temp channel if it's still marked as temporary
  if (connected && activeChId) {
  const staleTemps = currentChannels.filter(
- (c) => c.isTemporary && c.channelId.startsWith("temp-voice-") && c.channelId !== activeChId
+ (c) => isStaleTemp(c) && c.channelId !== activeChId
  );
  if (staleTemps.length > 0) {
- const cleaned = currentChannels.filter(
- (c) => !(c.isTemporary && c.channelId.startsWith("temp-voice-") && c.channelId !== activeChId)
+ const staleIds = new Set(staleTemps.map((c) => c.channelId));
+ setChannels(
+ activeGuildId,
+ currentChannels.filter((c) => !staleIds.has(c.channelId)),
  );
- setChannels(activeGuildId, cleaned);
+ for (const t of staleTemps) {
+ if (!t.channelId.startsWith("temp-voice-")) {
+ void matrixService.deleteChannel(t.channelId).catch(() => {});
+ }
+ }
  }
  }
  }, [activeGuildId, setChannels]);
