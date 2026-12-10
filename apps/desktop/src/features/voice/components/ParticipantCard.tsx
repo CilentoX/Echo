@@ -1,10 +1,14 @@
 "use client";
 
- import { useEffect, useRef, useState } from "react";
+ import { useEffect, useRef, useState, useMemo } from "react";
 import {
   MicrophoneSlash,
   Waveform,
   VideoCamera,
+  WifiHigh,
+  WifiMedium,
+  WifiLow,
+  WifiX,
   SpeakerHigh,
   Television,
 } from "@phosphor-icons/react";
@@ -30,6 +34,10 @@ export interface ParticipantCardProps {
   isStudioBadge?: boolean;
   volume: number;
   onVolumeChange: (userId: string, volume: number) => void;
+ /** Se true, mostra botão de mute remoto (moderador). */
+ canMuteOthers?: boolean;
+ /** Callback para silenciar remotamente este participante. */
+ onMuteRemote?: (userId: string) => void;
   onFocusStream: (userId: string) => void;
   openMemberId: string | null;
   setOpenMemberId: (id: string | null) => void;
@@ -55,6 +63,8 @@ export default function ParticipantCard({
   isStudioBadge = false,
   volume,
   onVolumeChange,
+ canMuteOthers,
+ onMuteRemote,
   onFocusStream,
   openMemberId,
   setOpenMemberId,
@@ -88,6 +98,32 @@ export default function ParticipantCard({
     }
  }, [cameraStream, isVisible]);
 
+ // Indicador de qualidade de rede por participante (polling leve a cada 3s)
+ const [peerQuality, setPeerQuality] = useState<{ rttMs: number | null; framesDropped: number | null }>({ rttMs: null, framesDropped: null });
+ useEffect(() => {
+   if (isMe) return; // stats locais já estão no StatsPanel
+   let cancelled = false;
+   const tick = async () => {
+     try {
+       const { voiceTransport } = await import("@/lib/media/voiceTransport");
+       const s = await voiceTransport.getPeerStats(memberUserId);
+       if (!cancelled) setPeerQuality(s);
+     } catch { /* silencioso */ }
+   };
+   void tick();
+   const iv = setInterval(() => void tick(), 3000);
+   return () => { cancelled = true; clearInterval(iv); };
+ }, [memberUserId, isMe]);
+
+ const qualityIcon = useMemo(() => {
+   const { rttMs, framesDropped } = peerQuality;
+   if (rttMs === null && framesDropped === null) return null;
+   if ((rttMs !== null && rttMs > 400) || (framesDropped !== null && framesDropped > 10)) return <WifiX size={12} weight="bold" className="text-red-400" />;
+   if ((rttMs !== null && rttMs > 200) || (framesDropped !== null && framesDropped > 3)) return <WifiLow size={12} weight="bold" className="text-yellow-400" />;
+   if (rttMs !== null && rttMs > 100) return <WifiMedium size={12} weight="bold" className="text-orange-300" />;
+   return <WifiHigh size={12} weight="bold" className="text-green-400" />;
+ }, [peerQuality]);
+
   const memberMock = getProfileMock(memberUserId, memberNick);
   const initial = memberMock.initials;
 
@@ -115,6 +151,27 @@ export default function ParticipantCard({
               }`}
             >
               {/* Badge do Soundboard - canto superior DIREITO */}
+             {/* Botão Mute Remoto — moderador, apenas em participantes remotos não silenciados */}
+             {!isMe && canMuteOthers && !isMuted && onMuteRemote && (
+               <button
+                 type="button"
+                 onClick={(e) => { e.stopPropagation(); onMuteRemote(memberUserId); }}
+                 aria-label={`Silenciar ${memberNick}`}
+                 title="Silenciar participante"
+                 className="absolute top-3 right-3 z-30 flex h-6 w-6 items-center justify-center rounded-full bg-err/20 text-err hover:bg-err/40 border border-err/30 transition-all duration-150 active:scale-90"
+               >
+                 <MicrophoneSlash size={12} weight="bold" />
+               </button>
+             )}
+              {/* Indicador de qualidade de rede - canto superior ESQUERDO */}
+              {!isMe && qualityIcon && (
+                <div
+                  className="absolute top-3 left-3 z-20 flex items-center gap-1 rounded-full bg-black/60 backdrop-blur-sm px-1.5 py-0.5"
+                  title={`RTT: ${peerQuality.rttMs ?? "--"}ms | Perdas: ${peerQuality.framesDropped ?? "--"}`}
+                >
+                  {qualityIcon}
+                </div>
+              )}
               {activeSoundboard && (
                 <div
                   className="absolute top-3 right-3 z-20 flex items-center gap-1 rounded-full bg-acc text-bg px-2.5 py-0.5 text-[11px] font-bold shadow-lg shadow-acc/30 animate-bounce"

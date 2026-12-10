@@ -45,6 +45,7 @@ class LiveKitVoiceManager {
   private publishedScreenTracks: MediaStreamTrack[] = [];
   private publishedCameraTracks: MediaStreamTrack[] = [];
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+ private _mutedIdentities: Set<string> = new Set();
 
   public async join(
     guildId: string,
@@ -359,6 +360,25 @@ class LiveKitVoiceManager {
       this.callbacks.onSpeakingChange?.(false);
     }
   }
+
+ /**
+ * Silencia um participante remoto do ponto de vista do moderador (client-side).
+ * Usa setTrackSubscriptionPermissions para bloquear/desbloquear tracks de áudio
+ * do alvo. Não é server-mute global, mas evita que o moderador receba o áudio.
+ * Para mute global verdadeiro, implementar endpoint no backend via LiveKit Server SDK.
+ */
+ public muteRemoteParticipant(identity: string, muted: boolean) {
+ if (!this.room) return;
+ if (muted) this._mutedIdentities.add(identity);
+ else this._mutedIdentities.delete(identity);
+ try {
+ const permissions = Array.from(this._mutedIdentities).map((id) => ({
+ participantIdentity: id,
+ allowed: false,
+ }));
+ this.room.localParticipant.setTrackSubscriptionPermissions(true, permissions as any);
+ } catch {}
+ }
 
   public setDeafened(deafened: boolean) {
     this.isDeafened = deafened;

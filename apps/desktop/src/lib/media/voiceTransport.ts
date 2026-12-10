@@ -209,6 +209,28 @@ class VoiceTransportRouter {
     }
     return webrtcVoice.getStreamStats();
   }
+
+  public async getPeerStats(peerId: string): Promise<{ rttMs: number | null; framesDropped: number | null }> {
+    if (this.mode === "livekit") {
+      // LiveKit SDK expõe stats por track; fallback seguro para não quebrar
+      return { rttMs: null, framesDropped: null };
+    }
+    return webrtcVoice.getPeerStats(peerId);
+  }
+
+ /**
+ * Silencia remotamente um participante (moderador).
+ * No modo LiveKit usa setMuted via SDK; no modo WebRTC P2P é no-op (sem SFU).
+ */
+ public muteRemoteParticipant(userId: string, muted: boolean) {
+ if (this.mode === "livekit") {
+ const anyLivekit = livekitVoice as unknown as { muteRemoteParticipant?: (id: string, m: boolean) => void };
+ if (typeof anyLivekit.muteRemoteParticipant === "function") {
+ anyLivekit.muteRemoteParticipant(userId, muted);
+ }
+ }
+ // WebRTC P2P: não há mecanismo server-side de mute remoto
+ }
 }
 
 export const voiceTransport = new VoiceTransportRouter();

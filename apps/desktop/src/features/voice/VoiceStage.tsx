@@ -599,6 +599,23 @@ export default function VoiceStage({
     channelType: "voice",
   });
 
+  const canMuteOthers = hasChannelPermission("MUTE_MEMBERS", {
+    userId: effectiveUserId,
+    isGuildOwner,
+    userRoleIds: userRoleIds || [],
+    guildRoles: (guildRoles as any[]) || [],
+    channelConfig,
+    channelType: "voice",
+  });
+
+  const handleMuteAll = () => {
+    if (!canMuteOthers) return;
+    participants.forEach((p) => {
+      if (p.userId !== effectiveUserId && !p.isMuted) {
+        voiceTransport.muteRemoteParticipant(p.userId, true);
+      }
+    });
+  };
   // Participante do usuário local
   const myGuildProfile = effectiveUserId ? guildProfiles?.[effectiveUserId] : undefined;
   const myEffectiveName =
@@ -913,6 +930,8 @@ export default function VoiceStage({
         onFocusStream={setActiveStreamUserId}
         openMemberId={openMemberId}
         setOpenMemberId={setOpenMemberId}
+       canMuteOthers={canMuteOthers}
+       onMuteRemote={(uid) => voiceTransport.muteRemoteParticipant(uid, true)}
       />
     );
   };
@@ -1520,6 +1539,19 @@ export default function VoiceStage({
             >
               <Headphones size={17} weight={isMyDeafened ? "bold" : "fill"} />
             </button>
+
+            {/* Botão Mute All — apenas moderadores */}
+            {canMuteOthers && participants.some((p) => p.userId !== effectiveUserId && !p.isMuted) && (
+              <button
+                type="button"
+                onClick={handleMuteAll}
+                aria-label="Silenciar todos"
+                title="Silenciar todos os participantes"
+                className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl text-yellow-400 hover:bg-yellow-400/15 border border-yellow-400/25 transition-all duration-150 active:scale-95"
+              >
+                <MicrophoneSlash size={17} weight="bold" />
+              </button>
+            )}
 
             {/* Soundboard Comunitário */}
             <SoundboardPopover
