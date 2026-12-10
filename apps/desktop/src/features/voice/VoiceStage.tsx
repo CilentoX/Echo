@@ -581,6 +581,20 @@ export default function VoiceStage({
   );
   const channelConfig = useSyncStore((s) => s.channelPermissions[channelId]);
 
+ // Atenuação automática: reduz volume de participantes fora do foco em calls 10+
+ // Foco = activeStreamUserId ou quem está falando; demais ficam a 30% do volume base
+ useEffect(() => {
+ if (!isConnected || participants.length < 5) return;
+ const speakingIds = new Set(participants.filter((p) => p.isSpeaking).map((p) => p.userId));
+ participants.forEach((p) => {
+ if (p.userId === effectiveUserId) return; // nunca atenuar a si mesmo
+ const isFocused = activeStreamUserId === p.userId || speakingIds.has(p.userId);
+ const baseVol = participantVolumes[p.userId] ?? 100;
+ const targetVol = isFocused ? baseVol : Math.round(baseVol * 0.3);
+ voiceTransport.setParticipantVolume(p.userId, targetVol);
+ });
+ }, [activeStreamUserId, isConnected, participants, participantVolumes, effectiveUserId]);
+
   const canConnectVoice = hasChannelPermission("CONNECT_VOICE", {
     userId: effectiveUserId,
     isGuildOwner,
