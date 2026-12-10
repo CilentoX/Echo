@@ -73,7 +73,7 @@ export default function ParticipantCard({
  onFocusParticipant,
   setOpenMemberId,
  isFocused,
-}: ParticipantCardProps) {
+ focusIndex,}: ParticipantCardProps) {
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
  const cardRef = useRef<HTMLDivElement>(null);
  const [isVisible, setIsVisible] = useState(true);
@@ -167,7 +167,13 @@ export default function ParticipantCard({
                >
                  <MicrophoneSlash size={12} weight="bold" />
                </button>
-             )}              {/* Badge de Foco Auto-Attenuation */}
+             )} {/* Badge de atalho Alt+N */}
+ {focusIndex != null && focusIndex >= 1 && focusIndex <= 9 && !isMe && (
+ <div className="absolute top-3 left-3 z-20 flex items-center justify-center w-5 h-5 rounded bg-white/[0.12] border border-white/[0.15] text-[10px] font-bold text-txt/80 backdrop-blur-sm" title={`Alt+${focusIndex} para focar`}>
+ {focusIndex}
+ </div>
+ )}
+              {/* Badge de Foco Auto-Attenuation */}
               {isFocused && !isMe && (
                 <div className="absolute top-3 right-10 z-20 flex items-center gap-1 rounded-full bg-acc/20 border border-acc/40 px-1.5 py-0.5 text-[9px] font-bold text-acc backdrop-blur-sm">
                   <Eye size={10} weight="bold" />

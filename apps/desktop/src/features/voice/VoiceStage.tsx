@@ -935,7 +935,11 @@ export default function VoiceStage({
     );
   }
 
-  const renderParticipantCard = (participant: (typeof participants)[number]) => {
+  const remoteParticipantsList = participants.filter((p) => p.userId !== effectiveUserId);
+ const renderParticipantCard = (participant: (typeof participants)[number]) => {
+ const isRemote = participant.userId !== effectiveUserId;
+ const focusIdx = isRemote ? remoteParticipantsList.findIndex((p) => p.userId === participant.userId) + 1 : undefined;
+ const focusIndex = (focusIdx != null && focusIdx >= 1 && focusIdx <= 9) ? focusIdx : undefined;
     const isMe = isMeId(participant.userId, effectiveUserId, myUserId);
     const memberUserId = isMe ? effectiveUserId : participant.userId;
     const memberNick = guildProfiles?.[memberUserId]?.nickname || participant.username;
@@ -997,6 +1001,7 @@ export default function VoiceStage({
         onFocusStream={setActiveStreamUserId}
           onFocusParticipant={setFocusedParticipant}
  isFocused={focusedParticipantId != null && memberUserId === focusedParticipantId}
+ focusIndex={focusIndex}
         openMemberId={openMemberId}
         setOpenMemberId={setOpenMemberId}
        canMuteOthers={canMuteOthers}
