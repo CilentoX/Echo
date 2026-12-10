@@ -1,6 +1,6 @@
 # Echo homeserver — Synapse config rendered INSIDE the container at every boot
 # by render-config.sh (envsubst over this template). Environment variables are
-# injected by Coolify as application env vars — secrets never live in git.
+ # injected by Dokploy as application env vars — secrets never live in git.
 # Config docs: https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html
 
 # Public-facing domain; MXIDs are @user:litteris.online. CANNOT be changed later.
@@ -29,8 +29,8 @@ listeners:
           - client
 
 # PostgreSQL. Host is the stable network alias `echo-postgres` defined in
-# docker-compose.yml — Coolify's compose build pack renames containers per
-# deploy, so container_name is not a reliable DNS name under Coolify.
+ # docker-compose.yml — Dokploy's Docker Compose stack renames containers per
+ # deploy, so container_name is not a reliable DNS name under Dokploy.
 database:
   name: psycopg2
   args:

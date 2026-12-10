@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Echo homeserver entrypoint: render /data/homeserver.yaml from the template
-using the container's environment (set by Coolify), then hand off to the
+ using the container's environment (set by Dokploy), then hand off to the
 official Synapse start script. Runs as UID 991 — owner of /data — so the
 rendered file is readable by Synapse without any host-side chown.
 

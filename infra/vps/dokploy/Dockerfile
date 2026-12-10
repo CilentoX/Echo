@@ -1,7 +1,7 @@
 # Echo homeserver — Synapse image with config rendering built in.
 # The official Synapse image plus a template + entrypoint that renders
 # /data/homeserver.yaml from environment variables on every boot.
-# Secrets are injected by Coolify as app environment variables — they never
+ # Secrets are injected by Dokploy as app environment variables — they never
 # live in the git repository.
 # The renderer is pure Python stdlib: the official Synapse image has no
 # envsubst/gettext.

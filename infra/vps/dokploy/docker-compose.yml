@@ -1,11 +1,11 @@
-# Echo homeserver — managed by Coolify (build pack: Docker Compose).
+ # Echo homeserver — managed by Dokploy (Docker Compose stack).
 # Deploys Synapse (built from ./Dockerfile; config rendered at container start
 # from app env vars) + Postgres, REUSING the existing data volumes (external)
-# and routing through the shared coolify-proxy (Traefik) network.
-# No host ports are published: Traefik reaches Synapse via the `coolify`
+ # and routing through the shared dokploy-network (Traefik) network.
+ # No host ports are published: Traefik reaches Synapse via the `dokploy-network`
 # network using the labels below (router/service names `echo`).
 #
-# Required application env vars (set in Coolify, values from the old
+ # Required application env vars (set in Dokploy, values from the old
 # infra/vps/.env):
 #   POSTGRES_PASSWORD                  (postgres superuser password)
 #   SYNAPSE_POSTGRES_PASSWORD          (same value as POSTGRES_PASSWORD)
@@ -15,11 +15,12 @@
 
 services:
   synapse:
-    # NOTE: Coolify's dockercompose build pack runs the image build from the
+ # NOTE: Dokploy's Docker Compose stack runs the image build from the
+    # NOTE: Dokploy's Docker Compose stack runs the image build from the
     # repository ROOT (the git clone dir), not from the compose file's dir —
     # so the context must be the repo-relative path to this directory.
     build:
-      context: ./infra/vps/coolify
+      context: ./infra/vps/dokploy
       dockerfile: Dockerfile
     container_name: eco-synapse
     restart: unless-stopped
@@ -33,14 +34,14 @@ services:
       SYNAPSE_GOOGLE_CLIENT_SECRET: ${SYNAPSE_GOOGLE_CLIENT_SECRET:?SYNAPSE_GOOGLE_CLIENT_SECRET is required}
     networks:
       - internal
-      - coolify
+      - dokploy-network
     volumes:
-      # External: reuses the volume created by the previous (pre-Coolify)
+      # External: reuses the volume created by the previous (pre-Dokploy)
       # compose project so accounts, rooms and media are preserved.
       - eco_synapse_data:/data
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=coolify"
+      - "traefik.docker.network=dokploy-network"
       - "traefik.http.routers.echo.rule=Host(`echo.litteris.online`) || Host(`eco.litteris.online`)"
       - "traefik.http.routers.echo.entryPoints=http"
       - "traefik.http.services.echo.loadbalancer.server.port=8008"
@@ -68,14 +69,14 @@ services:
     networks:
       internal:
         aliases:
-          # Stable DNS name for the synapse database host. Coolify's compose
+          # Stable DNS name for the synapse database host. Dokploy's compose
           # build pack renames containers per deploy (service-uuid-timestamp),
           # so container_name is NOT a stable hostname — this network alias is.
           # The bare service name "postgres" is avoided on purpose: it collides
-          # with coolify-db's alias on the shared coolify network.
+          # with dokploy-db's alias on the shared dokploy-network.
           - echo-postgres
-      # Also connect to coolify network so echo-api can reach it
-      coolify:
+      # Also connect to dokploy-network so echo-api can reach it
+      dokploy-network:
         aliases:
           - echo-postgres
     volumes:
@@ -104,5 +105,5 @@ volumes:
 networks:
   internal:
     driver: bridge
-  coolify:
+  dokploy-network:
     external: true

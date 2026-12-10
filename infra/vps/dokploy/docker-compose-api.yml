@@ -1,0 +1,84 @@
+ # Echo API — Deploy no Dokploy (Docker Compose)
+ # Roda ao lado do Synapse, compartilhando a rede `dokploy-network` e o Postgres externo.
+
+services:
+  echo-api:
+    build:
+      context: ../../../echo-api  # Caminho relativo ao clone do repositório
+      dockerfile: Dockerfile
+    container_name: echo-api
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+      NODE_ENV: production
+      DB_HOST: echo-postgres
+      DB_PORT: 5432
+      DB_USER: synapse
+      DB_PASSWORD: ${ECHO_API_DB_PASSWORD:?ECHO_API_DB_PASSWORD is required}
+      DB_NAME: echo_profiles
+      API_KEY: ${ECHO_API_API_KEY:?ECHO_API_API_KEY is required}
+      LIVEKIT_URL: ${ECHO_API_LIVEKIT_URL:-wss://livekit.litteris.online}
+      LIVEKIT_API_KEY: ${ECHO_API_LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${ECHO_API_LIVEKIT_API_SECRET:-}
+      UPLOAD_DIR: /app/src/uploads
+      MAX_FILE_SIZE: 10485760
+      PUBLIC_BASE_URL: https://echo-api.litteris.online
+    networks:
+      - internal
+      - dokploy-network
+    volumes:
+      - echo_api_uploads:/app/src/uploads
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.echo-api.rule=Host(`echo-api.litteris.online`)"
+      - "traefik.http.routers.echo-api.entryPoints=http"
+      - "traefik.http.services.echo-api.loadbalancer.server.port=3001"
+      - "traefik.http.middlewares.echo-api-proto.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.routers.echo-api.middlewares=echo-api-proto@docker"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: echo-livekit
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    environment:
+      LIVEKIT_API_KEY: ${ECHO_API_LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${ECHO_API_LIVEKIT_API_SECRET:-}
+    volumes:
+      - ../../../echo-api/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7881:7881/tcp"
+      - "3478:3478/udp"
+      - "50000-50200:50000-50200/udp"
+    networks:
+      - dokploy-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.livekit.rule=Host(`livekit.litteris.online`)"
+      - "traefik.http.routers.livekit.entryPoints=http"
+      - "traefik.http.services.livekit.loadbalancer.server.port=7880"
+      - "traefik.http.middlewares.livekit-proto.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.routers.livekit.middlewares=livekit-proto@docker"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  echo_api_uploads:
+    external: true
+    name: echo_api_uploads
+
+networks:
+  internal:
+    driver: bridge
+  dokploy-network:
+    external: true
