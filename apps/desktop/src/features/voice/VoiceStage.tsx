@@ -135,6 +135,7 @@ export default function VoiceStage({
  const autoAttenuationVolume = useVoiceStore((s) => s.autoAttenuationVolume);
  const setFocusedParticipant = useVoiceStore((s) => s.setFocusedParticipant);
  const setAutoAttenuationEnabled = useVoiceStore((s) => s.setAutoAttenuationEnabled);
+ const setAutoAttenuationVolume = useVoiceStore((s) => s.setAutoAttenuationVolume);
  const [ariaAnnouncement, setAriaAnnouncement] = useState<string>("");
   const activeStreamUserId = useVoiceStore((s) => s.activeStreamUserId);
   const setActiveStreamUserId = useVoiceStore((s) => s.setActiveStreamUserId);
@@ -1746,7 +1747,21 @@ export default function VoiceStage({
                     </div>
                     <p className="text-[9px] text-mut/70 leading-relaxed">
                       Reduz volume de participantes não-focados em chamadas grandes.
-                    </p>
+ </p>
+ <div className="flex items-center gap-2 mt-1">
+ <span className="text-[9px] text-mut/70 w-8 shrink-0">{autoAttenuationVolume}%</span>
+ <input
+ type="range"
+ min={0}
+ max={100}
+ step={5}
+ value={autoAttenuationVolume}
+ onChange={(e) => setAutoAttenuationVolume(Number(e.target.value))}
+ disabled={!autoAttenuationEnabled}
+ className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer accent-acc bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed"
+ aria-label="Volume da auto-attenuação"
+ />
+ </div>
                   </div>
                 </div>
               </PopoverContent>
