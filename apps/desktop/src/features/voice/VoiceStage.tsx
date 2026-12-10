@@ -1464,19 +1464,19 @@ export default function VoiceStage({
   return (
     <div
       data-testid="voice-stage"
- {/* ARIA live region for auto-attenuation announcements */}
- <div
- aria-live="polite"
- aria-atomic="true"
- className="sr-only"
- role="status"
- >
- {ariaAnnouncement}
- </div>
       role="region"
       aria-label="Palco de voz"
       className="flex flex-1 flex-col h-full w-full overflow-hidden bg-bg font-ui select-none"
     >
+      {/* ARIA live region for auto-attenuation announcements */}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        role="status"
+      >
+        {ariaAnnouncement}
+      </div>
       {/* Header do Canal de Áudio — Estilo original com foco central (commit 129fd1a) */}
       <header className="flex h-12 w-full shrink-0 items-center justify-between border-b border-bd-subtle bg-surf/80 px-4 backdrop-blur-md z-10">
         {/* Esquerda: Ícone em caixa + Nome + Badge de status passivo */}
