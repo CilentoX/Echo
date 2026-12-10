@@ -299,6 +299,18 @@ export default function VoiceStage({
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+ // Alt+1..9: foco rápido nos primeiros 9 participantes
+ if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
+ e.preventDefault();
+ const idx = parseInt(e.key, 10) - 1;
+ const remoteParticipants = participants.filter((p) => p.userId !== effectiveUserId);
+ if (idx < remoteParticipants.length) {
+ const targetId = remoteParticipants[idx].userId;
+ setFocusedParticipant(targetId);
+ setActiveStreamUserId(targetId);
+ }
+ return;
+ }
       if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         void handleToggleStageFullscreen();
       }
