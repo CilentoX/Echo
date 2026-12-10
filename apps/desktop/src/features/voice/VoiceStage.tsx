@@ -1757,7 +1757,7 @@ export default function VoiceStage({
                         onClick={() => setAutoAttenuationEnabled(!autoAttenuationEnabled)}
                         className={`cursor-pointer px-2 py-0.5 rounded text-[10px] font-bold uppercase transition-all ${
                           autoAttenuationEnabled ? "bg-online/20 text-online border border-online/30" : "bg-white/[0.06] text-mut border border-white/[0.08]"
-                        }}"
+                        }}
                       >
                         {autoAttenuationEnabled ? "ON" : "OFF"}
                       </button>
