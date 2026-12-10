@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+ import { useEffect, useRef, useState } from "react";
 import {
   MicrophoneSlash,
   Waveform,
@@ -60,15 +60,33 @@ export default function ParticipantCard({
   setOpenMemberId,
 }: ParticipantCardProps) {
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
+ const cardRef = useRef<HTMLDivElement>(null);
+ const [isVisible, setIsVisible] = useState(true);
+
+ // Pausa vídeo remoto quando card sai da viewport (performance 10+ participantes)
+ useEffect(() => {
+   const el = cardRef.current;
+   if (!el || typeof IntersectionObserver === "undefined") return;
+   const obs = new IntersectionObserver(
+     ([entry]) => setIsVisible(entry.isIntersecting),
+     { rootMargin: "100px" },
+   );
+   obs.observe(el);
+   return () => obs.disconnect();
+ }, []);
 
   useEffect(() => {
     const video = cameraVideoRef.current;
-    if (video && cameraStream) {
+   if (video && cameraStream && isVisible) {
       video.muted = true;
       if (video.srcObject !== cameraStream) video.srcObject = cameraStream;
       video.play().catch(() => {});
+   } else if (video && !isVisible) {
+     // Libera decoder quando fora da viewport
+     video.pause();
+     if (video.srcObject) video.srcObject = null;
     }
-  }, [cameraStream]);
+ }, [cameraStream, isVisible]);
 
   const memberMock = getProfileMock(memberUserId, memberNick);
   const initial = memberMock.initials;
@@ -80,7 +98,7 @@ export default function ParticipantCard({
       avatarUrl={memberAvatar}
       onOpenProfile={() => setOpenMemberId(memberUserId)}
     >
-      <div className="group relative w-full">
+      <div ref={cardRef} className="group relative w-full">
         <Popover
           open={openMemberId === memberUserId}
           onOpenChange={(open) => setOpenMemberId(open ? memberUserId : null)}
@@ -90,7 +108,7 @@ export default function ParticipantCard({
             <button
               type="button"
               aria-label={`Perfil de ${memberNick}`}
-              className={`cursor-pointer relative flex flex-col items-center justify-center w-full min-h-[190px] p-4 rounded-2xl transition-all duration-200 select-none ${
+           className={`cursor-pointer relative flex flex-col items-center justify-center w-full min-h-[190px] p-4 rounded-2xl transition-all duration-200 select-none ${
                 isSpeaking
                   ? "bg-card-bg/95 border-2 border-online shadow-xl shadow-online/20 scale-[1.02]"
                   : "bg-card-bg/70 hover:bg-card-bg/90 border border-bd-subtle hover:border-white/[0.15] shadow-sm hover:scale-[1.01]"
