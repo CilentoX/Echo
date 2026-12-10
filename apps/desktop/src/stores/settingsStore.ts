@@ -51,6 +51,7 @@ export interface SettingsState {
  autoAttenuationEnabled: boolean;
  autoAttenuationThreshold: number;
  autoAttenuationVolume: number;
+ focusedParticipantId: string | null;
 
   /** Sessões */
   currentSessionDevice: string | null;
@@ -210,6 +211,13 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
  } catch { return 30; }
  })(),
 
+ focusedParticipantId: (() => {
+ try {
+ const raw = localStorage.getItem("echo:focusedParticipantId");
+ return raw !== null ? JSON.parse(raw) : null;
+ } catch { return null; }
+ })(),
+
   currentSessionDevice: null,
 
   setParticipantVolume: (userId, volume) => {
@@ -239,6 +247,11 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
  setAutoAttenuationVolume: (v) => {
  set({ autoAttenuationVolume: v });
  try { localStorage.setItem("echo:autoAttenuationVolume", JSON.stringify(v)); } catch {}
+ },
+
+ setFocusedParticipantId: (v) => {
+ set({ focusedParticipantId: v });
+ try { localStorage.setItem("echo:focusedParticipantId", JSON.stringify(v)); } catch {}
  },
 
   toggleQuickSwitchFavorite: (id) => {
@@ -412,6 +425,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
  autoAttenuationEnabled: true,
  autoAttenuationThreshold: 10,
  autoAttenuationVolume: 30,
+ focusedParticipantId: null,
       currentSessionDevice: null,
     }),
 }));

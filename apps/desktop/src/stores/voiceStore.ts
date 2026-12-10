@@ -174,7 +174,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   remoteScreenStreams: {},
   remoteCameraStreams: {},
   activeStreamUserId: null,
-  focusedParticipantId: null,
+ focusedParticipantId: (() => { try { return useSettingsStore.getState().focusedParticipantId; } catch { return null; } })(),
  autoAttenuationEnabled: (() => { try { return useSettingsStore.getState().autoAttenuationEnabled; } catch { return true; } })(),
  autoAttenuationThreshold: (() => { try { return useSettingsStore.getState().autoAttenuationThreshold; } catch { return 10; } })(),
  autoAttenuationVolume: (() => { try { return useSettingsStore.getState().autoAttenuationVolume; } catch { return 30; } })(),
@@ -503,7 +503,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   },
 
   setActiveStreamUserId: (userId) => set({ activeStreamUserId: userId }),
- setFocusedParticipant: (userId) => set({ focusedParticipantId: userId }),
+ setFocusedParticipant: (userId) => { set({ focusedParticipantId: userId }); try { useSettingsStore.getState().setFocusedParticipantId(userId); } catch {} },
  setAutoAttenuationEnabled: (enabled) => { set({ autoAttenuationEnabled: enabled }); try { useSettingsStore.getState().setAutoAttenuationEnabled(enabled); } catch {} },
  setAutoAttenuationThreshold: (threshold) => { set({ autoAttenuationThreshold: threshold }); try { useSettingsStore.getState().setAutoAttenuationThreshold(threshold); } catch {} },
  setAutoAttenuationVolume: (volume) => { set({ autoAttenuationVolume: volume }); try { useSettingsStore.getState().setAutoAttenuationVolume(volume); } catch {} },
