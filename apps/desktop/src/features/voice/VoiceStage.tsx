@@ -135,6 +135,7 @@ export default function VoiceStage({
  const autoAttenuationVolume = useVoiceStore((s) => s.autoAttenuationVolume);
  const setFocusedParticipant = useVoiceStore((s) => s.setFocusedParticipant);
  const setAutoAttenuationEnabled = useVoiceStore((s) => s.setAutoAttenuationEnabled);
+ const [ariaAnnouncement, setAriaAnnouncement] = useState<string>("");
   const activeStreamUserId = useVoiceStore((s) => s.activeStreamUserId);
   const setActiveStreamUserId = useVoiceStore((s) => s.setActiveStreamUserId);
   const setParticipantVolume = useVoiceStore((s) => s.setParticipantVolume);
@@ -154,6 +155,22 @@ export default function VoiceStage({
  if (currentVol !== targetVol) setParticipantVolume(p.userId, targetVol);
  }
  }, [participants.length, focusedParticipantId, activeStreamUserId, autoAttenuationEnabled, autoAttenuationThreshold, autoAttenuationVolume, participantVolumes, setParticipantVolume]);
+
+ // ARIA announcements for auto-attenuation state changes
+ useEffect(() => {
+ if (!autoAttenuationEnabled || participants.length < autoAttenuationThreshold) {
+ setAriaAnnouncement("Auto-attenuação desativada.");
+ return;
+ }
+ const focusId = focusedParticipantId ?? activeStreamUserId;
+ if (focusId) {
+ const focused = participants.find((p) => p.userId === focusId);
+ const name = focused?.username || "participante";
+ setAriaAnnouncement(`Auto-attenuação ativa. Focado em ${name}. Volume dos demais reduzido.`);
+ } else {
+ setAriaAnnouncement(`Auto-attenuação ativa para ${participants.length} participantes. Clique em alguém para focar.`);
+ }
+ }, [autoAttenuationEnabled, participants.length, focusedParticipantId, activeStreamUserId, autoAttenuationThreshold, participants]);
 
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const [_diagnosticsOpen, _setDiagnosticsOpen] = useState(false);
@@ -1429,6 +1446,17 @@ export default function VoiceStage({
   return (
     <div
       data-testid="voice-stage"
+ {/* ARIA live region for auto-attenuation announcements */}
+ <div
+ aria-live="polite"
+ aria-atomic="true"
+ className="sr-only"
+ role="status"
+ >
+ {ariaAnnouncement}
+ </div>
+      role="region"
+      aria-label="Palco de voz"
       className="flex flex-1 flex-col h-full w-full overflow-hidden bg-bg font-ui select-none"
     >
       {/* Header do Canal de Áudio — Estilo original com foco central (commit 129fd1a) */}
