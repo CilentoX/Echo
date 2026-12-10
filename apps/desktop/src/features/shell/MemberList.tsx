@@ -62,7 +62,9 @@ export default function MemberList({
     const live = presenceMap[m.userId];
     if (live !== undefined) return live as "online" | "offline" | "unavailable" | "idle";
     if (m.presence === "online" || m.presence === "unavailable") return m.presence;
-    return "offline";
+   // Membros ativos sem evento de presença explícito devem aparecer como online
+   // (padrão Matrix: ausência de evento offline = usuário ativo)
+   return m.presence === "offline" ? "offline" : "online";
   };
 
   // Canais da guilda ativa (para agregar membros quando não há canal selecionado).

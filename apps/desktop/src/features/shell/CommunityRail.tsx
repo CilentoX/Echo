@@ -116,7 +116,6 @@ function SortableGuildButton({
       <GuildContextMenu guild={guild}>
         <button
           type="button"
-          title={guild.name}
           aria-label={guild.name}
           aria-current={active ? "true" : undefined}
           onClick={handleClick}
@@ -422,34 +421,6 @@ export default function CommunityRail({
           </button>
         </div>
       </div>
-
-      {/* Fallback de modais internos quando não controlados por parent */}
-      {!onOpenCreate && (
-        <CreateGuildModal
-          open={createOpen}
-          onClose={() => setCreateOpen(false)}
-          onCreate={(data) =>
-            matrixService.createGuild(data, myUserId || matrixService.getUserId() || "")
-          }
-          onCreated={handleCreated}
-          onOpenJoin={() => {
-            setCreateOpen(false);
-            setJoinOpen(true);
-          }}
-        />
-      )}
-
-      {!onOpenJoin && (
-        <JoinGuildModal
-          open={joinOpen}
-          onClose={() => setJoinOpen(false)}
-          onJoined={handleJoined}
-          onOpenCreate={() => {
-            setJoinOpen(false);
-            setCreateOpen(true);
-          }}
-        />
-      )}
     </nav>
   );
 }
