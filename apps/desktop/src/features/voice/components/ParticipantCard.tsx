@@ -11,6 +11,7 @@ import {
   WifiX,
   SpeakerHigh,
   Television,
+  Eye,
 } from "@phosphor-icons/react";
 import MxcImage from "@/components/media/MxcImage";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -39,6 +40,8 @@ export interface ParticipantCardProps {
  /** Callback para silenciar remotamente este participante. */
  onMuteRemote?: (userId: string) => void;
   onFocusStream: (userId: string) => void;
+ /** Callback para focar participante na auto-attenuation (diferente de screen share focus). */
+ onFocusParticipant?: (userId: string) => void;
   openMemberId: string | null;
   setOpenMemberId: (id: string | null) => void;
 }
@@ -67,7 +70,9 @@ export default function ParticipantCard({
  onMuteRemote,
   onFocusStream,
   openMemberId,
+ onFocusParticipant,
   setOpenMemberId,
+ isFocused,
 }: ParticipantCardProps) {
   const cameraVideoRef = useRef<HTMLVideoElement>(null);
  const cardRef = useRef<HTMLDivElement>(null);
@@ -162,7 +167,14 @@ export default function ParticipantCard({
                >
                  <MicrophoneSlash size={12} weight="bold" />
                </button>
-             )}
+             )}              {/* Badge de Foco Auto-Attenuation */}
+              {isFocused && !isMe && (
+                <div className="absolute top-3 right-10 z-20 flex items-center gap-1 rounded-full bg-acc/20 border border-acc/40 px-1.5 py-0.5 text-[9px] font-bold text-acc backdrop-blur-sm">
+                  <Eye size={10} weight="bold" />
+                  <span>Focado</span>
+                </div>
+              )}
+
               {/* Indicador de qualidade de rede - canto superior ESQUERDO */}
               {!isMe && qualityIcon && (
                 <div
@@ -295,7 +307,7 @@ export default function ParticipantCard({
           <div
             role="button"
             tabIndex={0}
-            onClick={() => onFocusStream(memberUserId)}
+            onClick={() => { onFocusStream(memberUserId); onFocusParticipant?.(memberUserId); }}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();

@@ -129,12 +129,32 @@ export default function VoiceStage({
   const remoteVideoStreams = useVoiceStore((s) => s.remoteVideoStreams);
   const remoteScreenStreams = useVoiceStore((s) => s.remoteScreenStreams);
   const remoteCameraStreams = useVoiceStore((s) => s.remoteCameraStreams);
+ const focusedParticipantId = useVoiceStore((s) => s.focusedParticipantId);
+ const autoAttenuationEnabled = useVoiceStore((s) => s.autoAttenuationEnabled);
+ const autoAttenuationThreshold = useVoiceStore((s) => s.autoAttenuationThreshold);
+ const autoAttenuationVolume = useVoiceStore((s) => s.autoAttenuationVolume);
+ const setFocusedParticipant = useVoiceStore((s) => s.setFocusedParticipant);
+ const setAutoAttenuationEnabled = useVoiceStore((s) => s.setAutoAttenuationEnabled);
   const activeStreamUserId = useVoiceStore((s) => s.activeStreamUserId);
   const setActiveStreamUserId = useVoiceStore((s) => s.setActiveStreamUserId);
   const setParticipantVolume = useVoiceStore((s) => s.setParticipantVolume);
   const setScreenShareVolume = useVoiceStore((s) => s.setScreenShareVolume);
 
-  const [screenShareModalOpen, setScreenShareModalOpen] = useState(false);
+
+ // Auto-attenuation: reduz volume dos não-focados quando há muitos participantes
+ useEffect(() => {
+ if (!autoAttenuationEnabled || participants.length < autoAttenuationThreshold) return;
+ const myId = useUiStore.getState().myUserId || "me";
+ const focusId = focusedParticipantId ?? activeStreamUserId;
+ for (const p of participants) {
+ if (p.userId === myId || p.userId === "me") continue;
+ const isFocused = focusId != null && p.userId === focusId;
+ const targetVol = isFocused ? 100 : autoAttenuationVolume;
+ const currentVol = participantVolumes[p.userId] ?? p.volume ?? 100;
+ if (currentVol !== targetVol) setParticipantVolume(p.userId, targetVol);
+ }
+ }, [participants.length, focusedParticipantId, activeStreamUserId, autoAttenuationEnabled, autoAttenuationThreshold, autoAttenuationVolume, participantVolumes, setParticipantVolume]);
+
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
   const [_diagnosticsOpen, _setDiagnosticsOpen] = useState(false);
   const [availableMics, setAvailableMics] = useState<MediaDeviceInfo[]>([]);
@@ -623,7 +643,10 @@ export default function VoiceStage({
   });
 
   const handleMuteAll = () => {
-    if (!canMuteOthers) return;
+    const unmutedCount = participants.filter((p) => p.userId !== effectiveUserId && !p.isMuted).length;
+    if (!canMuteOthers || unmutedCount === 0) return;
+    const confirmed = window.confirm(`Silenciar ${unmutedCount} participante${unmutedCount > 1 ? "s" : ""}? Esta ação não pode ser desfeita em massa.`);
+    if (!confirmed) return;
     participants.forEach((p) => {
       if (p.userId !== effectiveUserId && !p.isMuted) {
         voiceTransport.muteRemoteParticipant(p.userId, true);
@@ -942,6 +965,8 @@ export default function VoiceStage({
         volume={participant.volume ?? participantVolumes[memberUserId] ?? 100}
         onVolumeChange={setParticipantVolume}
         onFocusStream={setActiveStreamUserId}
+          onFocusParticipant={setFocusedParticipant}
+ isFocused={focusedParticipantId != null && memberUserId === focusedParticipantId}
         openMemberId={openMemberId}
         setOpenMemberId={setOpenMemberId}
        canMuteOthers={canMuteOthers}
@@ -1560,7 +1585,7 @@ export default function VoiceStage({
                 type="button"
                 onClick={handleMuteAll}
                 aria-label="Silenciar todos"
-                title="Silenciar todos os participantes"
+                title={`Silenciar ${unmutedCount} participante${unmutedCount > 1 ? "s" : ""}`}
                 className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-xl text-yellow-400 hover:bg-yellow-400/15 border border-yellow-400/25 transition-all duration-150 active:scale-95"
               >
                 <MicrophoneSlash size={17} weight="bold" />
@@ -1672,6 +1697,28 @@ export default function VoiceStage({
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  {/* Auto-Attenuation Toggle */}
+                  <div className="flex flex-col gap-1.5 pt-2 border-t border-bd-subtle mt-1">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-semibold text-mut flex items-center gap-1.5">
+                        <SpeakerHigh size={12} weight="bold" />
+                        <span>Auto-Attenuation ({autoAttenuationThreshold}+)</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAutoAttenuationEnabled(!autoAttenuationEnabled)}
+                        className={`cursor-pointer px-2 py-0.5 rounded text-[10px] font-bold uppercase transition-all ${
+                          autoAttenuationEnabled ? "bg-online/20 text-online border border-online/30" : "bg-white/[0.06] text-mut border border-white/[0.08]"
+                        }}"
+                      >
+                        {autoAttenuationEnabled ? "ON" : "OFF"}
+                      </button>
+                    </div>
+                    <p className="text-[9px] text-mut/70 leading-relaxed">
+                      Reduz volume de participantes não-focados em chamadas grandes.
+                    </p>
                   </div>
                 </div>
               </PopoverContent>

@@ -82,6 +82,14 @@ export interface VoiceState {
   remoteScreenStreams: Record<string, MediaStream>;
   remoteCameraStreams: Record<string, MediaStream>;
   activeStreamUserId: string | null;
+ /** Participante focado para auto-attenuation (diferente de activeStreamUserId que é para screen share). */
+ focusedParticipantId: string | null;
+ /** Auto-attenuation ativada pelo usuário. */
+ autoAttenuationEnabled: boolean;
+ /** Threshold de participantes para ativar auto-attenuation. */
+ autoAttenuationThreshold: number;
+ /** Volume reduzido aplicado aos não-focados quando auto-attenuation está ativa. */
+ autoAttenuationVolume: number;
 
   connectVoice: (
     guildId: string,
@@ -122,6 +130,10 @@ export interface VoiceState {
   setParticipantDeafened: (userId: string, isDeafened: boolean) => void;
   setRemoteVideoStream: (userId: string, stream: MediaStream | null, kind?: "screen" | "camera") => void;
   setActiveStreamUserId: (userId: string | null) => void;
+  setFocusedParticipant: (userId: string | null) => void;
+  setAutoAttenuationEnabled: (enabled: boolean) => void;
+  setAutoAttenuationThreshold: (threshold: number) => void;
+  setAutoAttenuationVolume: (volume: number) => void;
 }
 
 export const useVoiceStore = create<VoiceState>((set, get) => ({
@@ -162,6 +174,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   remoteScreenStreams: {},
   remoteCameraStreams: {},
   activeStreamUserId: null,
+  focusedParticipantId: null,
+  autoAttenuationEnabled: true,
+  autoAttenuationThreshold: 10,
+  autoAttenuationVolume: 30,
 
   connectVoice: (guildId, guildName, channelId, channelName, initialParticipants) => {
       // Se já estiver conectado no mesmo canal, não faz nada
@@ -402,6 +418,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       remoteScreenStreams: {},
       remoteCameraStreams: {},
       activeStreamUserId: null,
+  focusedParticipantId: null,
+  autoAttenuationEnabled: true,
+  autoAttenuationThreshold: 10,
+  autoAttenuationVolume: 30,
     });
   },
 
@@ -485,6 +505,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   },
 
   setActiveStreamUserId: (userId) => set({ activeStreamUserId: userId }),
+ setFocusedParticipant: (userId) => set({ focusedParticipantId: userId }),
+ setAutoAttenuationEnabled: (enabled) => set({ autoAttenuationEnabled: enabled }),
+ setAutoAttenuationThreshold: (threshold) => set({ autoAttenuationThreshold: threshold }),
+ setAutoAttenuationVolume: (volume) => set({ autoAttenuationVolume: volume }),
   setScreenShareConfig: (screenShareConfig) => set({ screenShareConfig }),
   setScreenShareLayout: (screenShareLayout) => set({ screenShareLayout }),
   setWebcamShape: (webcamShape) => set({ webcamShape }),
