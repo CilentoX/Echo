@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { useUiStore } from "./uiStore";
 import { useSettingsStore } from "./settingsStore";
+import { useUiStore } from "./uiStore";
 import { webrtcVoice } from "@/lib/media/webrtcVoice";
 import { voiceTransport } from "@/lib/media/voiceTransport";
 import { audioEngine } from "@/lib/media/audioEngine";
@@ -175,9 +175,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   remoteCameraStreams: {},
   activeStreamUserId: null,
   focusedParticipantId: null,
-  autoAttenuationEnabled: true,
-  autoAttenuationThreshold: 10,
-  autoAttenuationVolume: 30,
+ autoAttenuationEnabled: (() => { try { return useSettingsStore.getState().autoAttenuationEnabled; } catch { return true; } })(),
+ autoAttenuationThreshold: (() => { try { return useSettingsStore.getState().autoAttenuationThreshold; } catch { return 10; } })(),
+ autoAttenuationVolume: (() => { try { return useSettingsStore.getState().autoAttenuationVolume; } catch { return 30; } })(),
 
   connectVoice: (guildId, guildName, channelId, channelName, initialParticipants) => {
       // Se já estiver conectado no mesmo canal, não faz nada
@@ -420,8 +420,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       activeStreamUserId: null,
   focusedParticipantId: null,
   autoAttenuationEnabled: true,
-  autoAttenuationThreshold: 10,
-  autoAttenuationVolume: 30,
     });
   },
 
@@ -506,9 +504,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
 
   setActiveStreamUserId: (userId) => set({ activeStreamUserId: userId }),
  setFocusedParticipant: (userId) => set({ focusedParticipantId: userId }),
- setAutoAttenuationEnabled: (enabled) => set({ autoAttenuationEnabled: enabled }),
- setAutoAttenuationThreshold: (threshold) => set({ autoAttenuationThreshold: threshold }),
- setAutoAttenuationVolume: (volume) => set({ autoAttenuationVolume: volume }),
+ setAutoAttenuationEnabled: (enabled) => { set({ autoAttenuationEnabled: enabled }); try { useSettingsStore.getState().setAutoAttenuationEnabled(enabled); } catch {} },
+ setAutoAttenuationThreshold: (threshold) => { set({ autoAttenuationThreshold: threshold }); try { useSettingsStore.getState().setAutoAttenuationThreshold(threshold); } catch {} },
+ setAutoAttenuationVolume: (volume) => { set({ autoAttenuationVolume: volume }); try { useSettingsStore.getState().setAutoAttenuationVolume(volume); } catch {} },
   setScreenShareConfig: (screenShareConfig) => set({ screenShareConfig }),
   setScreenShareLayout: (screenShareLayout) => set({ screenShareLayout }),
   setWebcamShape: (webcamShape) => set({ webcamShape }),

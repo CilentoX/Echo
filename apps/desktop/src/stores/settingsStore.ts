@@ -47,6 +47,11 @@ export interface SettingsState {
   participantVolumes: Record<string, number>;
   screenShareVolumes: Record<string, number>;
 
+ /** Auto-Attenuation preferences (persisted) */
+ autoAttenuationEnabled: boolean;
+ autoAttenuationThreshold: number;
+ autoAttenuationVolume: number;
+
   /** Sessões */
   currentSessionDevice: string | null;
 
@@ -186,6 +191,25 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     } catch { return {} as Record<string, number>; }
   })(),
 
+ autoAttenuationEnabled: (() => {
+ try {
+ const raw = localStorage.getItem("echo:autoAttenuationEnabled");
+ return raw !== null ? JSON.parse(raw) : true;
+ } catch { return true; }
+ })(),
+ autoAttenuationThreshold: (() => {
+ try {
+ const raw = localStorage.getItem("echo:autoAttenuationThreshold");
+ return raw !== null ? JSON.parse(raw) : 10;
+ } catch { return 10; }
+ })(),
+ autoAttenuationVolume: (() => {
+ try {
+ const raw = localStorage.getItem("echo:autoAttenuationVolume");
+ return raw !== null ? JSON.parse(raw) : 30;
+ } catch { return 30; }
+ })(),
+
   currentSessionDevice: null,
 
   setParticipantVolume: (userId, volume) => {
@@ -203,6 +227,19 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       return { screenShareVolumes: next };
     });
   },
+
+ setAutoAttenuationEnabled: (v) => {
+ set({ autoAttenuationEnabled: v });
+ try { localStorage.setItem("echo:autoAttenuationEnabled", JSON.stringify(v)); } catch {}
+ },
+ setAutoAttenuationThreshold: (v) => {
+ set({ autoAttenuationThreshold: v });
+ try { localStorage.setItem("echo:autoAttenuationThreshold", JSON.stringify(v)); } catch {}
+ },
+ setAutoAttenuationVolume: (v) => {
+ set({ autoAttenuationVolume: v });
+ try { localStorage.setItem("echo:autoAttenuationVolume", JSON.stringify(v)); } catch {}
+ },
 
   toggleQuickSwitchFavorite: (id) => {
     const current = get().quickSwitchFavorites;
@@ -372,6 +409,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
       typingVisible: true,
       participantVolumes: {},
       screenShareVolumes: {},
+ autoAttenuationEnabled: true,
+ autoAttenuationThreshold: 10,
+ autoAttenuationVolume: 30,
       currentSessionDevice: null,
     }),
 }));
