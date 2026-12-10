@@ -323,10 +323,11 @@ describe("VoiceStage Component", () => {
 
     fireEvent.click(cameraBtn);
     expect(useVoiceStore.getState().isCameraOn).toBe(true);
-    expect(screen.getByText("Câmera ativa")).toBeTruthy();
+    // Sem getUserMedia no jsdom, cameraStream fica null: card mostra avatar,
+    // mas o estado e o transporte devem refletir a câmera ativa.
+    expect(screen.getByLabelText("Desativar câmera")).toBeTruthy();
 
-    const cameraOffBtn = screen.getByLabelText("Desativar câmera");
-    fireEvent.click(cameraOffBtn);
+    fireEvent.click(screen.getByLabelText("Desativar câmera"));
     expect(useVoiceStore.getState().isCameraOn).toBe(false);
   });
 

@@ -1008,6 +1008,73 @@ class WebRtcVoiceManager {
 
 
   /** Mede RTT real via getStats() de todos os peers conectados. Retorna média em ms ou null se sem peers. */
+  /**
+   * Estatísticas reais dos peers conectados: fps/resolução do track local de tela
+   * + bitrate/frames perdidos/RTT agregados via getStats().
+   */
+  public async getStreamStats(): Promise<{
+    fps: number | null;
+    width: number | null;
+    height: number | null;
+    bitrateKbps: number | null;
+    framesDropped: number | null;
+    rttMs: number | null;
+  }> {
+    const result = { fps: null as number | null, width: null as number | null, height: null as number | null, bitrateKbps: null as number | null, framesDropped: null as number | null, rttMs: null as number | null };
+
+    // Métricas do track local de tela compartilhada
+    const localTrack = this.localScreenStream?.getVideoTracks()[0];
+    if (localTrack && typeof localTrack.getSettings === 'function') {
+      const settings = localTrack.getSettings();
+      if (typeof settings.frameRate === 'number') result.fps = Math.round(settings.frameRate);
+      if (typeof settings.width === 'number') result.width = settings.width;
+      if (typeof settings.height === 'number') result.height = settings.height;
+    }
+
+    if (this.peers.size === 0) return result;
+
+    const rttList: number[] = [];
+    let framesDropped: number | null = null;
+    const prevVideoBytes: number | null = (this as any)._prevVideoBytes ?? null;
+    const prevVideoTs: number | null = (this as any)._prevVideoTs ?? null;
+    let nextVideoBytes: number | null = null;
+    let nextVideoTs: number | null = null;
+
+    for (const pc of this.peers.values()) {
+      try {
+        const stats = await pc.getStats();
+        stats.forEach((report: any) => {
+          if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+            rttList.push(Math.round(report.currentRoundTripTime * 1000));
+          }
+          if (report.type === 'inbound-rtp' && (report.kind === 'video' || report.mediaType === 'video')) {
+            if (typeof report.bytesReceived === 'number' && typeof report.timestamp === 'number') {
+              nextVideoBytes = report.bytesReceived;
+              nextVideoTs = report.timestamp;
+            }
+            if (typeof report.framesDropped === 'number') framesDropped = report.framesDropped;
+          }
+          if (report.type === 'outbound-rtp' && (report.kind === 'video' || report.mediaType === 'video')) {
+            if (result.fps === null && typeof report.framesPerSecond === 'number') result.fps = Math.round(report.framesPerSecond);
+            if (result.width === null && typeof report.frameWidth === 'number') result.width = report.frameWidth;
+            if (result.height === null && typeof report.frameHeight === 'number') result.height = report.frameHeight;
+          }
+        });
+      } catch {}
+    }
+
+    if (prevVideoBytes !== null && prevVideoTs !== null && nextVideoBytes !== null && nextVideoTs !== null && nextVideoTs > prevVideoTs) {
+      const deltaSec = (nextVideoTs - prevVideoTs) / 1000;
+      result.bitrateKbps = Math.round(((nextVideoBytes! - prevVideoBytes) * 8) / deltaSec / 1000);
+    }
+    (this as any)._prevVideoBytes = nextVideoBytes;
+    (this as any)._prevVideoTs = nextVideoTs;
+
+    result.framesDropped = framesDropped;
+    if (rttList.length > 0) result.rttMs = Math.round(rttList.reduce((a, b) => a + b, 0) / rttList.length);
+    return result;
+  }
+
   private async measureRtt(): Promise<number | null> {
     if (this.peers.size === 0) return null;
     const rtts: number[] = [];

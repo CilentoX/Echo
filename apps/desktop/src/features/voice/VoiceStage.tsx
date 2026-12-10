@@ -28,6 +28,9 @@ import {
   Timer,
   Eye,
   ArrowsHorizontal,
+  ArrowsOut,
+  ArrowsIn,
+  Gauge,
 } from "@phosphor-icons/react";
 import { useVoiceActivity } from "./useVoiceActivity";
 import { useVoiceStore } from "@/stores/voiceStore";
@@ -36,15 +39,14 @@ import { useSyncStore } from "@/stores/syncStore";
 import { useProfileStore } from "@/stores/profileStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { matrixService } from "@/lib/matrix/instance";
-import MxcImage from "@/components/media/MxcImage";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import MemberDropdownContent from "@/features/shell/MemberDropdownContent";
-import MemberContextMenu from "@/features/shell/MemberContextMenu";
 import { hasChannelPermission } from "@/lib/permissions/channelPermissions";
 import SoundboardPopover, { playSoundboardById, type SoundEffect } from "./SoundboardPopover";
 import ScreenShareModal from "./ScreenShareModal";
 import type { ScreenShareConfig } from "@/stores/voiceStore";
 import { voiceTransport } from "@/lib/media/voiceTransport";
+import ParticipantCard from "./components/ParticipantCard";
+import StatsPanel from "./components/StatsPanel";
 
 function RemoteParticipantVideo({ stream }: { stream: MediaStream }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -71,6 +73,11 @@ function RemoteParticipantVideo({ stream }: { stream: MediaStream }) {
 
 const EMPTY_ROLES: string[] = [];
 const EMPTY_GUILD_ROLES: any[] = [];
+
+/** Normaliza a checagem de "participante sou eu" (userId real, "me" ou id do store). */
+function isMeId(userId: string, effectiveUserId: string, myUserId: string | null | undefined): boolean {
+  return userId === effectiveUserId || userId === "me" || (myUserId != null && userId === myUserId);
+}
 
 // Persistência global da câmera entre re-renders/remontagens do VoiceStage
 let globalCameraStream: MediaStream | null = null;
@@ -138,14 +145,18 @@ export default function VoiceStage({
   const setHeadphonesDevice = useSettingsStore((s) => s.setHeadphonesDevice);
   const participantVolumes = useSettingsStore((s) => s.participantVolumes);
   const screenShareVolumes = useSettingsStore((s) => s.screenShareVolumes);
-   const [webcamPosition, setWebcamPosition] = useState<{ xPercent: number; yPercent: number }>({
-    xPercent: 74,
-    yPercent: 60,
-  });
-  const [webcamOpacity, setWebcamOpacity] = useState(1);
-  const [webcamMirrored, setWebcamMirrored] = useState(false);
+  // Persistência da webcam do Estúdio no store (sobrevive a remontagens).
+  const webcamPosition = useVoiceStore((s) => s.webcamPosition);
+  const setWebcamPosition = useVoiceStore((s) => s.setWebcamPosition);
+  const webcamOpacity = useVoiceStore((s) => s.webcamOpacity);
+  const setWebcamOpacity = useVoiceStore((s) => s.setWebcamOpacity);
+  const webcamMirrored = useVoiceStore((s) => s.webcamMirrored);
+  const setWebcamMirrored = useVoiceStore((s) => s.setWebcamMirrored);
+  const showStatsPanel = useVoiceStore((s) => s.showStatsPanel);
+  const toggleStatsPanel = useVoiceStore((s) => s.toggleStatsPanel);
   const [screenShareElapsed, setScreenShareElapsed] = useState(0);
   const [activeSoundboardByUser, setActiveSoundboardByUser] = useState<Record<string, { emoji: string; name: string }>>({});
+  const [isStageFullscreen, setIsStageFullscreen] = useState(false);
 
   useEffect(() => {
     const handleRemoteSoundboard = (ev: Event) => {
@@ -231,6 +242,37 @@ export default function VoiceStage({
     }
   }, []);
   const screenContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Fullscreen real do palco (Fullscreen API) + atalho de teclado F
+  const handleToggleStageFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (screenContainerRef.current?.requestFullscreen) {
+        await screenContainerRef.current.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen API indisponível — ignora silenciosamente
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => setIsStageFullscreen(Boolean(document.fullscreenElement));
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        void handleToggleStageFullscreen();
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [handleToggleStageFullscreen]);
+
   const isDraggingRef = useRef(false);
   const dragStartRef = useRef<{ startX: number; startY: number; startXPercent: number; startYPercent: number }>({
     startX: 0,
@@ -238,6 +280,19 @@ export default function VoiceStage({
     startXPercent: 74,
     startYPercent: 60,
   });
+
+  // Tamanho real da webcam em px (espelha getWebcamSizeClass)
+  const getWebcamPx = () => {
+    if (webcamShape === "circle") {
+      const s = webcamSize === "sm" ? 80 : webcamSize === "lg" ? 144 : 112;
+      return { w: s, h: s };
+    }
+    return webcamSize === "sm"
+      ? { w: 144, h: 80 }
+      : webcamSize === "lg"
+        ? { w: 256, h: 144 }
+        : { w: 192, h: 112 };
+  };
 
   const handlePointerDown = (e: React.PointerEvent) => {
     e.stopPropagation();
@@ -260,8 +315,15 @@ export default function VoiceStage({
     const deltaXPercent = (deltaX / rect.width) * 100;
     const deltaYPercent = (deltaY / rect.height) * 100;
 
-    const nextX = Math.max(1, Math.min(82, dragStartRef.current.startXPercent + deltaXPercent));
-    const nextY = Math.max(3, Math.min(78, dragStartRef.current.startYPercent + deltaYPercent));
+    // Limites dinâmicos: webcam 100% dentro do palco, considerando seu tamanho real
+    const { w, h } = getWebcamPx();
+    const wPct = (w / rect.width) * 100;
+    const hPct = (h / rect.height) * 100;
+    const sideMargin = 2;
+    const topMargin = 7; // evita colidir com o header do palco
+    const bottomMargin = 3;
+    const nextX = Math.max(sideMargin, Math.min(100 - wPct - sideMargin, dragStartRef.current.startXPercent + deltaXPercent));
+    const nextY = Math.max(topMargin, Math.min(100 - hPct - bottomMargin, dragStartRef.current.startYPercent + deltaYPercent));
     setWebcamPosition({ xPercent: nextX, yPercent: nextY });
   };
 
@@ -273,18 +335,29 @@ export default function VoiceStage({
   };
 
   const snapCorner = (corner: "tl" | "tr" | "bl" | "br") => {
+    const rect = screenContainerRef.current?.getBoundingClientRect();
+    const { w, h } = getWebcamPx();
+    const wPct = rect && rect.width > 0 ? (w / rect.width) * 100 : 22;
+    const hPct = rect && rect.height > 0 ? (h / rect.height) * 100 : 22;
+    const sideMargin = 2;
+    const topMargin = 7;
+    const bottomMargin = 3;
+    const left = sideMargin;
+    const right = 100 - wPct - sideMargin;
+    const top = topMargin;
+    const bottom = 100 - hPct - bottomMargin;
     switch (corner) {
       case "tl":
-        setWebcamPosition({ xPercent: 3, yPercent: 6 });
+        setWebcamPosition({ xPercent: left, yPercent: top });
         break;
       case "tr":
-        setWebcamPosition({ xPercent: 76, yPercent: 6 });
+        setWebcamPosition({ xPercent: right, yPercent: top });
         break;
       case "bl":
-        setWebcamPosition({ xPercent: 3, yPercent: 66 });
+        setWebcamPosition({ xPercent: left, yPercent: bottom });
         break;
       case "br":
-        setWebcamPosition({ xPercent: 76, yPercent: 66 });
+        setWebcamPosition({ xPercent: right, yPercent: bottom });
         break;
     }
   };
@@ -779,11 +852,7 @@ export default function VoiceStage({
   }
 
   const renderParticipantCard = (participant: (typeof participants)[number]) => {
-    const isMe =
-      participant.userId === effectiveUserId ||
-      participant.userId === "me" ||
-      participant.userId === myUserId;
-
+    const isMe = isMeId(participant.userId, effectiveUserId, myUserId);
     const memberUserId = isMe ? effectiveUserId : participant.userId;
     const memberNick = guildProfiles?.[memberUserId]?.nickname || participant.username;
     const memberAvatar =
@@ -801,8 +870,8 @@ export default function VoiceStage({
     const participantSpeaking =
       !isParticipantMuted &&
       (participant.isSpeaking ||
-      speakingMembers.includes(participant.userId) ||
-      (isMe && isConnected && (isSpeaking || speakingMembers.includes("me") || (effectiveUserId ? speakingMembers.includes(effectiveUserId) : false))));
+        speakingMembers.includes(participant.userId) ||
+        (isMe && isConnected && (isSpeaking || speakingMembers.includes("me") || (effectiveUserId ? speakingMembers.includes(effectiveUserId) : false))));
 
     const isSharingScreen = isMe
       ? localIsSharing
@@ -812,228 +881,41 @@ export default function VoiceStage({
             (!participant.hasCamera && remoteVideoStreams[participant.userId]),
         );
 
-    const remoteCamStream = !isMe
-      ? remoteCameraStreams[participant.userId] ||
-        voiceTransport.getRemoteCameraStream(participant.userId) ||
-        (!participant.isScreenSharing ? remoteVideoStreams[participant.userId] : undefined)
-      : undefined;
-
     const isCurrentScreenFocus = activeParticipant?.userId === memberUserId;
 
+    const cameraStream = isMe
+      ? (isCameraOn && !isStudioWebcamActive ? cameraStreamRef.current : null)
+      : remoteCameraStreams[memberUserId] ||
+        voiceTransport.getRemoteCameraStream(memberUserId) ||
+        (!participant.isScreenSharing ? remoteVideoStreams[memberUserId] : undefined) ||
+        null;
+
+    const activeSoundboard =
+      activeSoundboardByUser[memberUserId] ||
+      (isMe ? activeSoundboardByUser["me"] : undefined) ||
+      null;
+
     return (
-      <MemberContextMenu
-        key={participant.userId}
-        userId={memberUserId}
-        displayName={memberNick}
-        avatarUrl={memberAvatar}
-        onOpenProfile={() => setOpenMemberId(participant.userId)}
-      >
-        <div className="relative w-full">
-          <Popover
-            open={openMemberId === participant.userId}
-            onOpenChange={(open) => setOpenMemberId(open ? participant.userId : null)}
-          >
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                aria-label={`Perfil de ${memberNick}`}
-                className={`cursor-pointer group relative flex flex-col items-center justify-center w-full min-h-[190px] p-4 rounded-2xl transition-all duration-200 select-none ${
-                  participantSpeaking
-                    ? "bg-card-bg/95 border-2 border-online shadow-xl shadow-online/20 scale-[1.02]"
-                    : "bg-card-bg/70 hover:bg-card-bg/90 border border-bd-subtle hover:border-white/[0.15] shadow-sm hover:scale-[1.01]"
-                }`}
-              >
-                {/* Badge animado do Soundboard */}
-                {(activeSoundboardByUser[memberUserId] || (isMe && activeSoundboardByUser["me"])) && (() => {
-                  const sb = activeSoundboardByUser[memberUserId] || activeSoundboardByUser["me"];
-                  return (
-                    <div
-                      className="absolute top-3 right-3 z-20 flex items-center gap-1 rounded-full bg-acc text-bg px-2.5 py-0.5 text-[11px] font-bold shadow-lg shadow-acc/30 animate-bounce"
-                      title={sb.name}
-                    >
-                      <span>{sb.emoji}</span>
-                      <span className="truncate max-w-[80px]">{sb.name}</span>
-                    </div>
-                  );
-                })()}
-
-                {/* Badge de Transmissão de Tela (AO VIVO) */}
-                {isSharingScreen && (
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveStreamUserId(memberUserId);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.stopPropagation();
-                        setActiveStreamUserId(memberUserId);
-                      }
-                    }}
-                    title={isMe ? "Você está transmitindo tela" : `Assistir transmissão de ${memberNick}`}
-                    className={`absolute top-3 left-3 z-10 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider shadow-lg transition-all cursor-pointer ${
-                      isCurrentScreenFocus
-                        ? "bg-red-500 text-white shadow-red-500/30 animate-pulse"
-                        : "bg-red-500/20 border border-red-500/40 text-red-400 hover:bg-red-500 hover:text-white"
-                    }`}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
-                    <Television size={13} weight="bold" />
-                    <span>{isCurrentScreenFocus ? "Assistindo" : "Ao Vivo"}</span>
-                  </div>
-                )}
-
-                {/* Equalizer Waveform quando Falando */}
-                {participantSpeaking && (
-                  <div
-                    className="absolute top-3 right-3 flex items-center gap-0.5 px-2 py-1 rounded-full bg-online/15 border border-online/30 animate-speaking-badge"
-                    title="Falando agora"
-                  >
-                    <span className="w-1 h-3 rounded-full bg-online animate-[pulse_0.6s_ease-in-out_infinite]" />
-                    <span className="w-1 h-4 rounded-full bg-online animate-[pulse_0.4s_ease-in-out_infinite_150ms]" />
-                    <span className="w-1 h-2 rounded-full bg-online animate-[pulse_0.5s_ease-in-out_infinite_300ms]" />
-                  </div>
-                )}
-
-                {/* Câmera Ao Vivo ou Avatar */}
-                {isMe && isCameraOn && !isStudioWebcamActive ? (
-                  <div className="relative w-full h-36 rounded-xl overflow-hidden border border-white/[0.1] shadow-inner bg-black mb-2">
-                    <video
-                      ref={setCameraVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-[10px] text-white">
-                      <VideoCamera size={12} weight="fill" className="text-online" />
-                      <span>Câmera ativa</span>
-                    </div>
-                  </div>
-                ) : !isMe && participant.hasCamera && remoteCamStream ? (
-                  <div className="relative w-full h-36 rounded-xl overflow-hidden border border-white/[0.1] shadow-inner bg-black mb-2">
-                    <RemoteParticipantVideo stream={remoteCamStream} />
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-[10px] text-white">
-                      <VideoCamera size={12} weight="fill" className="text-online" />
-                      <span>Câmera</span>
-                    </div>
-                  </div>
-                ) : (
-                  /* Avatar Central com Foto e Anel de Fala */
-                  <div className="relative mt-2">
-                    {memberAvatar ? (
-                      <MxcImage
-                        mxcUrl={memberAvatar}
-                        alt={memberNick}
-                        name={memberNick}
-                        userId={participant.userId}
-                        className={`h-20 w-20 rounded-full object-cover shadow-lg transition-all duration-150 ${
-                          participantSpeaking
-                            ? "ring-4 ring-online shadow-[0_0_30px_rgba(16,185,129,0.5)] border-online/50 scale-[1.03] animate-speaking-ring"
-                            : "ring-2 ring-bd-subtle group-hover:ring-acc/50"
-                        }`}
-                        width={80}
-                        height={80}
-                      />
-                    ) : (
-                      <div
-                        className={`flex h-20 w-20 items-center justify-center rounded-full bg-acc text-bg font-display text-2xl font-black shadow-lg transition-all duration-150 ${
-                          participantSpeaking
-                            ? "ring-4 ring-online shadow-[0_0_30px_rgba(16,185,129,0.5)] border-online/50 scale-[1.03] animate-speaking-ring"
-                            : "ring-2 ring-bd-subtle group-hover:ring-acc/50"
-                        }`}
-                      >
-                        {memberNick.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-
-                    {/* Badge de Microfone Mutado */}
-                    {participant.isMuted && (
-                      <div
-                        className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-err text-white ring-2 ring-card-bg shadow-sm"
-                        title="Microfone mutado"
-                      >
-                        <MicrophoneSlash size={13} weight="bold" />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Indicação se câmera está na tela compartilhada (Modo Estúdio) */}
-                {isMe && isCameraOn && isStudioWebcamActive && (
-                  <span className="mt-1 px-2 py-0.5 rounded-md bg-acc/15 text-acc text-[10px] font-semibold border border-acc/30">
-                    Webcam no Estúdio
-                  </span>
-                )}
-
-                {/* Apelido e Identificador */}
-                <div className="mt-3 flex flex-col items-center max-w-[90%]">
-                  <span className="font-display text-sm font-bold text-txt truncate group-hover:text-acc transition-colors">
-                    {memberNick}
-                  </span>
-                  <span className="text-[11px] text-mut/80 font-mono truncate">
-                    {isMe ? "(você)" : `@${memberUserId.split(":")[0].replace("@", "")}`}
-                  </span>
-                </div>
-
-                {/* Badge de Fala Animado */}
-                {participantSpeaking && (
-                  <span className="mt-2 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-online/15 border border-online/30 text-[9px] font-bold uppercase tracking-wider text-online animate-speaking-badge">
-                    <Waveform size={11} weight="bold" />
-                    <span>Falando</span>
-                  </span>
-                )}
-
-                {/* Slider de Volume por Participante (apenas para outros usuários) */}
-                {!isMe && (
-                  <div
-                    className="absolute bottom-2 left-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-20"
-                    onClick={(e) => e.stopPropagation()}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/[0.1]">
-                      <SpeakerHigh size={12} weight="bold" className="text-mut shrink-0" />
-                      <input
-                        type="range"
-                        min={0}
-                        max={200}
-                        step={5}
-                        value={participant.volume ?? participantVolumes[memberUserId] ?? 100}
-                        onChange={(e) => setParticipantVolume(memberUserId, Number(e.target.value))}
-                        aria-label={`Volume de ${memberNick}`}
-                        className="w-full h-1 accent-acc cursor-pointer"
-                      />
-                      <span className="text-[9px] font-mono text-mut w-7 text-right tabular-nums">
-                        {participant.volume ?? participantVolumes[memberUserId] ?? 100}%
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </button>
-            </PopoverTrigger>
-
-            <PopoverContent
-              side="bottom"
-              align="center"
-              sideOffset={8}
-              collisionPadding={16}
-              className="w-auto p-0 border-0 bg-transparent shadow-none max-w-none outline-none z-50"
-            >
-              <MemberDropdownContent
-                userId={memberUserId}
-                initialDisplayName={memberNick}
-                initialAvatarUrl={memberAvatar}
-                onClose={() => setOpenMemberId(null)}
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
-      </MemberContextMenu>
+      <ParticipantCard
+        isMe={isMe}
+        memberUserId={memberUserId}
+        memberNick={memberNick}
+        memberAvatar={memberAvatar}
+        isMuted={isParticipantMuted}
+        isSpeaking={participantSpeaking}
+        isSharingScreen={isSharingScreen}
+        isCurrentScreenFocus={isCurrentScreenFocus}
+        activeSoundboard={activeSoundboard}
+        cameraStream={cameraStream}
+        isStudioBadge={isMe && isCameraOn && isStudioWebcamActive}
+        volume={participant.volume ?? participantVolumes[memberUserId] ?? 100}
+        onVolumeChange={setParticipantVolume}
+        onFocusStream={setActiveStreamUserId}
+        openMemberId={openMemberId}
+        setOpenMemberId={setOpenMemberId}
+      />
     );
   };
-
   const renderScreenShareStage = () => {
     if (!hasAnyScreenShare || !activeParticipant) return null;
 
@@ -1045,7 +927,7 @@ export default function VoiceStage({
         className={`relative w-full mb-6 rounded-2xl overflow-hidden shadow-2xl flex flex-col ${
           isScreenDetached
             ? "bg-surf/90 border border-acc/30 p-8 items-center justify-center text-center"
-            : "bg-black/95 border border-white/[0.1] aspect-video max-h-[520px]"
+            : `bg-black/95 border border-white/[0.1] ${isStageFullscreen ? "w-full h-full max-h-none" : "aspect-video max-h-[520px]"}`
         } animate-in fade-in-0 duration-200 select-none`}
       >
         {isScreenDetached ? (
@@ -1087,7 +969,13 @@ export default function VoiceStage({
                 </span>
                 {isCurrentActiveMe && (
                   <span className="px-2 py-0.5 rounded-md bg-white/[0.1] text-[10px] font-mono text-white/80">
-                    {screenShareConfig ? `${screenShareConfig.resolution} ${screenShareConfig.fps}fps` : "1080p 60fps"}
+                    {(() => {
+                      const track = screenStreamRef.current?.getVideoTracks()[0];
+                      const s = track?.getSettings?.() as MediaTrackSettings | undefined;
+                      const w = s?.width, h = s?.height;
+                      const f = s?.frameRate ? Math.round(s.frameRate) : null;
+                      return w && h ? `${w}x${h}${f ? ` ${f}fps` : ""}` : (screenShareConfig ? `${screenShareConfig.resolution} ${screenShareConfig.fps}fps` : "1080p 60fps");
+                    })()}
                   </span>
                 )}
                 {!isCurrentActiveMe && (
@@ -1184,6 +1072,34 @@ export default function VoiceStage({
                   </button>
                 </div>
 
+                {/* Botão Tela Cheia real (Fullscreen API) */}
+                <button
+                  type="button"
+                  onClick={handleToggleStageFullscreen}
+                  title={isStageFullscreen ? "Sair da tela cheia (F)" : "Tela cheia (F)"}
+                  aria-label="Alternar tela cheia do palco"
+                  className="cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.1] hover:bg-white/[0.2] text-white text-xs font-semibold backdrop-blur-md transition-all active:scale-95 border border-white/[0.1]"
+                >
+                  {isStageFullscreen ? <ArrowsIn size={15} weight="bold" /> : <ArrowsOut size={15} weight="bold" />}
+                  <span className="hidden sm:inline">Tela Cheia</span>
+                </button>
+
+                {/* Botão Painel de Stats reais */}
+                <button
+                  type="button"
+                  onClick={toggleStatsPanel}
+                  title={showStatsPanel ? "Ocultar estatísticas" : "Estatísticas da transmissão"}
+                  aria-label="Alternar estatísticas da transmissão"
+                  className={`cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold backdrop-blur-md transition-all active:scale-95 border ${
+                    showStatsPanel
+                      ? "bg-acc/20 text-acc border-acc/40"
+                      : "bg-white/[0.1] hover:bg-white/[0.2] text-white border-white/[0.1]"
+                  }`}
+                >
+                  <Gauge size={15} weight="bold" />
+                  <span className="hidden sm:inline">Stats</span>
+                </button>
+
                 {/* Volume do Áudio da Transmissão de Tela (para quem assiste) */}
                 {!isCurrentActiveMe && (
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/60 border border-white/[0.12] backdrop-blur-md">
@@ -1275,6 +1191,9 @@ export default function VoiceStage({
               : "w-full h-full object-contain"
           }
         />
+
+        {/* Painel de estatísticas reais (fps/bitrate/frames/RTT) */}
+        {!isScreenDetached && showStatsPanel && <StatsPanel />}
 
         {/* Overlaid Draggable Webcam in Studio Mode */}
         {!isScreenDetached && isStudioWebcamActive && (
@@ -1434,7 +1353,7 @@ export default function VoiceStage({
             {/* Espelhar Webcam */}
             <button
               type="button"
-              onClick={() => setWebcamMirrored((v) => !v)}
+              onClick={() => setWebcamMirrored(!webcamMirrored)}
               title={webcamMirrored ? "Desespelhar câmera" : "Espelhar câmera"}
               className={`cursor-pointer p-1.5 rounded-lg transition-all active:scale-95 ${
                 webcamMirrored ? "bg-acc/20 text-acc" : "text-mut hover:text-txt hover:bg-white/[0.08]"

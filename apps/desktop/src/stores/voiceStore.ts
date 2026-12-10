@@ -27,6 +27,21 @@ export type ScreenShareLayout = "studio" | "split" | "fullscreen";
 export type WebcamShape = "rectangle" | "circle";
 export type WebcamSize = "sm" | "md" | "lg";
 
+export interface WebcamPosition {
+  xPercent: number;
+  yPercent: number;
+}
+
+/** Estatísticas reais de um stream (fps/resolução/bitrate/frames perdidos/RTT). */
+export interface StreamStats {
+  fps: number | null;
+  width: number | null;
+  height: number | null;
+  bitrateKbps: number | null;
+  framesDropped: number | null;
+  rttMs: number | null;
+}
+
 export interface VoiceParticipant {
   userId: string;
   username: string;
@@ -58,6 +73,10 @@ export interface VoiceState {
   screenShareLayout: ScreenShareLayout;
   webcamShape: WebcamShape;
   webcamSize: WebcamSize;
+  webcamPosition: WebcamPosition;
+  webcamOpacity: number;
+  webcamMirrored: boolean;
+  showStatsPanel: boolean;
   isScreenDetached: boolean;
   remoteVideoStreams: Record<string, MediaStream>;
   remoteScreenStreams: Record<string, MediaStream>;
@@ -79,6 +98,10 @@ export interface VoiceState {
   setScreenShareLayout: (layout: ScreenShareLayout) => void;
   setWebcamShape: (shape: WebcamShape) => void;
   setWebcamSize: (size: WebcamSize) => void;
+  setWebcamPosition: (position: WebcamPosition) => void;
+  setWebcamOpacity: (opacity: number) => void;
+  setWebcamMirrored: (mirrored: boolean) => void;
+  toggleStatsPanel: () => void;
   setScreenDetached: (detached: boolean) => void;
   setParticipantSpeaking: (userId: string, isSpeaking: boolean) => void;
   setPing: (pingMs: number) => void;
@@ -130,6 +153,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   screenShareLayout: "studio",
   webcamShape: "rectangle",
   webcamSize: "md",
+  webcamPosition: { xPercent: 74, yPercent: 60 },
+  webcamOpacity: 1,
+  webcamMirrored: false,
+  showStatsPanel: false,
   isScreenDetached: false,
   remoteVideoStreams: {},
   remoteScreenStreams: {},
@@ -137,8 +164,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   activeStreamUserId: null,
 
   connectVoice: (guildId, guildName, channelId, channelName, initialParticipants) => {
-    // Se já estiver conectado no mesmo canal, não faz nada
-    if (get().activeVoiceChannelId === channelId && get().isConnected) return;
+      // Se já estiver conectado no mesmo canal, não faz nada
+      if (get().activeVoiceChannelId === channelId && get().isConnected) return;
+
+      // CRITICAL: Always leave previous channel before joining new one to prevent ghost presence
+      const prevChannelId = get().activeVoiceChannelId;
+      if (prevChannelId && prevChannelId !== channelId) {
+        // Synchronously notify backend of departure before joining new channel
+        void voiceTransport.leave();
+      }
 
     const myUserId = useUiStore.getState().myUserId || "me";
     const firstP = initialParticipants?.[0];
@@ -455,6 +489,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   setScreenShareLayout: (screenShareLayout) => set({ screenShareLayout }),
   setWebcamShape: (webcamShape) => set({ webcamShape }),
   setWebcamSize: (webcamSize) => set({ webcamSize }),
+  setWebcamPosition: (webcamPosition) => set({ webcamPosition }),
+  setWebcamOpacity: (webcamOpacity) => set({ webcamOpacity }),
+  setWebcamMirrored: (webcamMirrored) => set({ webcamMirrored }),
+  toggleStatsPanel: () => set((state) => ({ showStatsPanel: !state.showStatsPanel })),
   setScreenDetached: (isScreenDetached) => set({ isScreenDetached }),
 
   setSpeaking: (isSpeaking) => {

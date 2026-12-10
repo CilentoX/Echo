@@ -178,6 +178,37 @@ class VoiceTransportRouter {
     if (this.mode === "livekit") await livekitVoice.tickHeartbeat();
     else await webrtcVoice.tickHeartbeat();
   }
+
+  /**
+   * Estatísticas reais do stream ativo (fps/resolução/bitrate/frames perdidos/RTT).
+   * No LiveKit usa o publisher local quando disponível; no WebRTC agrega via getStats().
+   */
+  public async getStreamStats(): Promise<{
+    fps: number | null;
+    width: number | null;
+    height: number | null;
+    bitrateKbps: number | null;
+    framesDropped: number | null;
+    rttMs: number | null;
+  }> {
+    if (this.mode === "livekit") {
+      const anyLivekit = livekitVoice as unknown as { getStreamStats?: () => Promise<{
+        fps: number | null;
+        width: number | null;
+        height: number | null;
+        bitrateKbps: number | null;
+        framesDropped: number | null;
+        rttMs: number | null;
+      }> };
+      if (typeof anyLivekit.getStreamStats === "function") {
+        try {
+          return await anyLivekit.getStreamStats();
+        } catch {}
+      }
+      return { fps: null, width: null, height: null, bitrateKbps: null, framesDropped: null, rttMs: null };
+    }
+    return webrtcVoice.getStreamStats();
+  }
 }
 
 export const voiceTransport = new VoiceTransportRouter();

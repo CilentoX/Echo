@@ -39,54 +39,6 @@ export interface ShareSource {
   thumbnail?: string;
 }
 
-const PRESET_SCREENS: ShareSource[] = [
-  {
-    id: "screen-1",
-    name: "Tela 1 (Principal)",
-    type: "screen",
-    subtitle: "Monitor Desktop Primário",
-    resolution: "1920x1080",
-  },
-  {
-    id: "screen-2",
-    name: "Tela 2",
-    type: "screen",
-    subtitle: "Monitor Estendido",
-    resolution: "1920x1080",
-  },
-];
-
-const PRESET_WINDOWS: ShareSource[] = [
-  {
-    id: "window-echo",
-    name: "Echo Desktop",
-    type: "window",
-    subtitle: "Canal de Voz / Chat",
-    resolution: "Janela Ativa",
-  },
-  {
-    id: "window-vscode",
-    name: "Visual Studio Code",
-    type: "window",
-    subtitle: "Editor de Código",
-    resolution: "1920x1040",
-  },
-  {
-    id: "window-browser",
-    name: "Google Chrome",
-    type: "window",
-    subtitle: "Navegador Web",
-    resolution: "1920x1040",
-  },
-  {
-    id: "window-obs",
-    name: "OBS Studio",
-    type: "window",
-    subtitle: "Transmissão / Gravação",
-    resolution: "1280x720",
-  },
-];
-
 export default function ScreenShareModal({
   open,
   onClose,
@@ -96,16 +48,14 @@ export default function ScreenShareModal({
   const [nativeScreens, setNativeScreens] = useState<ShareSource[]>([]);
   const [nativeWindows, setNativeWindows] = useState<ShareSource[]>([]);
   const [isLoadingSources, setIsLoadingSources] = useState(false);
-  const [selectedSource, setSelectedSource] = useState<ShareSource>(PRESET_SCREENS[0]!);
+  const [selectedSource, setSelectedSource] = useState<ShareSource | null>(null);
   const [resolution, setResolution] = useState<"720p" | "1080p">("1080p");
   const [fps, setFps] = useState<30 | 60>(60);
   const [shareAudio, setShareAudio] = useState(true);
   const [qualityPreset, setQualityPreset] = useState<ScreenShareQuality>("auto");
   const [contentHint, setContentHint] = useState<ScreenShareContentHint>("auto");
 
-  const displayedScreens = nativeScreens.length > 0 ? nativeScreens : PRESET_SCREENS;
-  const displayedWindows = nativeWindows.length > 0 ? nativeWindows : PRESET_WINDOWS;
-  const currentList = activeTab === "screens" ? displayedScreens : displayedWindows;
+  const currentList = activeTab === "screens" ? nativeScreens : nativeWindows;
 
   // Carrega preferências persistidas de screen share quando o modal abre
   useEffect(() => {
@@ -164,7 +114,9 @@ export default function ScreenShareModal({
         setNativeScreens(updateThumbnail);
         setNativeWindows(updateThumbnail);
         setSelectedSource((curr) =>
-          curr.id === selectedSource.id ? { ...curr, thumbnail: thumbnailUrl } : curr,
+          curr && curr.id === selectedSource.id
+            ? { ...curr, thumbnail: thumbnailUrl }
+            : curr,
         );
       })
       .catch(() => {
@@ -178,13 +130,28 @@ export default function ScreenShareModal({
 
   const handleTabChange = (tab: "screens" | "windows") => {
     setActiveTab(tab);
-    const targetList = tab === "screens" ? displayedScreens : displayedWindows;
+    const targetList = tab === "screens" ? nativeScreens : nativeWindows;
     if (targetList[0]) {
       setSelectedSource(targetList[0]);
     }
   };
 
   const handleConfirm = () => {
+    if (!isTauri()) {
+      // Web: a escolha de tela/janela acontece no seletor do SO via getDisplayMedia.
+      onStartShare({
+        sourceId: "system-picker",
+        sourceName: "Seleção do sistema",
+        sourceType: "screen",
+        resolution,
+        fps,
+        shareAudio,
+        qualityPreset,
+        contentHint,
+      });
+      onClose();
+      return;
+    }
     if (!selectedSource) return;
 
     // Persiste as preferências de screen share para a próxima sessão
@@ -281,9 +248,14 @@ export default function ScreenShareModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {!isTauri() ? (
+          <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-4 text-center text-xs text-mut">
+            Ao transmitir, o seletor do sistema operacional permitirá escolher a tela ou janela desejada. Configure a qualidade abaixo.
+          </div>
+        ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {currentList.map((source) => {
-              const isSelected = selectedSource.id === source.id;
+              const isSelected = selectedSource?.id === source.id;
               return (
                 <button
                   key={source.id}
@@ -339,6 +311,7 @@ export default function ScreenShareModal({
               );
             })}
           </div>
+          )}
         </div>
 
         {/* Configurações de Qualidade de Transmissão */}
