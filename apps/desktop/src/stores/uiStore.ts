@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { TabKey } from "@/features/profile/Profile";
 
 /** Carrega guildas fixadas do localStorage. */
 function loadPinnedGuilds(): string[] {
@@ -22,7 +23,7 @@ export interface UiState {
   activeView: AppView;
   homeTab: "friends" | "discover";
   isProfileOpen: boolean;
-  profileInitialTab: string | null;
+  profileInitialTab: TabKey | null;
   isJoinGuildOpen: boolean;
   joinGuildInitialCode: string | null;
   /** roomId → nomes de quem está digitando agora. */
@@ -40,7 +41,7 @@ export interface UiState {
   setActiveChannel(channelId: string | null): void;
   setActiveView(view: AppView): void;
   setHomeTab(tab: "friends" | "discover"): void;
-  setProfileOpen(open: boolean, tab?: string | null): void;
+  setProfileOpen(open: boolean, tab?: TabKey | null): void;
   setJoinGuildOpen(open: boolean, initialCode?: string | null): void;
   /** Define/atualiza quem está digitando em um canal. */
   setTypingUsers(roomId: string, names: string[]): void;

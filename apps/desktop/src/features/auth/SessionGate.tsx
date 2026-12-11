@@ -66,11 +66,12 @@ export default function SessionGate({ shell }: SessionGateProps) {
       ui.setPresence(userId, "online");
       void useProfileStore.getState().loadProfile();
 
-      // Garante que ao entrar no shell o usuário nunca inicie conectado à voz e limpa no backend
+      // Best-effort cleanup: voice disconnect and backend leave may fail
+      // if the session is already stale — safe to ignore on boot.
       try {
         useVoiceStore.getState().disconnectVoice();
         void echoApi.leaveVoiceChannel("current").catch(() => {});
-      } catch {}
+      } catch { /* intentional: no-op on boot */ }
 
       // Fire-and-forget: startSyncWiring is async but we don't need to wait for it
       void startSyncWiring(() => rejectSession());
@@ -98,8 +99,9 @@ export default function SessionGate({ shell }: SessionGateProps) {
         const alreadyCompleted = isOnboardingCompleted(session.userId ?? "");
         if (!alreadyCompleted) {
           useOnboardingStore.getState().setCompleted(false);
-          prepareSession(session, true);
-          setView("onboarding");
+            prepareSession(session, true);
+            // Ensure store update propagates before view change
+            setTimeout(() => setView("onboarding"), 0);
         } else {
           useOnboardingStore.getState().setCompleted(true);
           enterShell(session, true);
@@ -194,7 +196,8 @@ export default function SessionGate({ shell }: SessionGateProps) {
             prepareSession(session);
             const alreadyCompleted = isOnboardingCompleted(session.userId ?? "");
             if (!alreadyCompleted) {
-              setView("onboarding");
+            useOnboardingStore.getState().setCompleted(false);
+            setTimeout(() => setView("onboarding"), 0);
             } else {
               enterShell(session, true);
             }
@@ -214,7 +217,7 @@ export default function SessionGate({ shell }: SessionGateProps) {
         const isNew = !alreadyCompleted || (await isNewAccount(matrixService));
         if (isNew) {
           useOnboardingStore.getState().setCompleted(false);
-          setView("onboarding");
+            setTimeout(() => setView("onboarding"), 0);
         } else {
           useOnboardingStore.getState().setCompleted(true);
           enterShell(session, true);

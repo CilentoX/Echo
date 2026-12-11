@@ -6,7 +6,6 @@ import ChatPane from "@/features/chat/ChatPane";
 import MemberList from "./MemberList";
 import DmSidePanel from "./DmSidePanel";
 import UserBar from "./UserBar";
-import VoiceConnectionBar from "./VoiceConnectionBar";
 import SyncStatusIndicator from "./SyncStatusIndicator";
 import EmptyState from "./EmptyState";
 import HomeSidebar from "./HomeSidebar";
@@ -257,16 +256,8 @@ export default function AppShell({
     };
   }, []);
 
-  const sidebarFooter = (
-    <div className="flex flex-col shrink-0">
-      <VoiceConnectionBar onOpenVoiceSettings={() => setProfileOpen(true, "voice")} />
-      <UserBar
-        onOpenProfile={() => setProfileOpen(true, "profile")}
-        onOpenSettings={() => setProfileOpen(true, "appearance")}
-        onOpenVoiceSettings={() => setProfileOpen(true, "voice")}
-      />
-    </div>
-  );
+  // Dock Central: todas as infos de voz estão no UserBar (footer global)
+  const sidebarFooter = null;
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-bg font-ui text-txt">
@@ -376,11 +367,18 @@ export default function AppShell({
         )}
       </div>
 
+      {/* Dock Inferior Persistente ("___") — largura total na base do app */}
+      <UserBar
+        onOpenProfile={() => setProfileOpen(true, "profile")}
+        onOpenSettings={() => setProfileOpen(true, "appearance")}
+        onOpenVoiceSettings={() => setProfileOpen(true, "voice")}
+      />
+
       <SyncStatusIndicator />
 
       <Profile
         open={profileOpen}
-        initialTab={(profileInitialTab as any) || "profile"}
+        initialTab={profileInitialTab || "profile"}
         onClose={() => {
           setProfileOpen(false);
           useUiStore.getState().setMemberProfileUserId(null);

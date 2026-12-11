@@ -1075,6 +1075,28 @@ class WebRtcVoiceManager {
     return result;
   }
 
+  /**
+   * Stats individuais de um peer remoto (RTT + frames perdidos).
+   * Usado para indicadores de qualidade por participante em calls 10+.
+   */
+  public async getPeerStats(peerId: string): Promise<{ rttMs: number | null; framesDropped: number | null }> {
+    const result = { rttMs: null as number | null, framesDropped: null as number | null };
+    const pc = this.peers.get(peerId);
+    if (!pc) return result;
+    try {
+      const stats = await pc.getStats();
+      stats.forEach((report: any) => {
+        if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+          result.rttMs = Math.round(report.currentRoundTripTime * 1000);
+        }
+        if (report.type === 'inbound-rtp' && (report.kind === 'video' || report.mediaType === 'video')) {
+          if (typeof report.framesDropped === 'number') result.framesDropped = report.framesDropped;
+        }
+      });
+    } catch {}
+    return result;
+  }
+
   private async measureRtt(): Promise<number | null> {
     if (this.peers.size === 0) return null;
     const rtts: number[] = [];
