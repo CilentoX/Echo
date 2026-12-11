@@ -5,6 +5,7 @@ mod keyring_cmds;
 mod sso;
 
 use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -155,6 +156,11 @@ async fn set_main_mode(window: tauri::Window) -> Result<(), String> {
     Ok(())
 }
 
+
+/// Contador atômico de operações pendentes (uploads, gravações, etc).
+/// Frontend incrementa/decrementa via IPC para evitar encerramento prematuro.
+static PENDING_OPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 static IS_CLOSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Chamado pelo frontend assim que o cleanup assíncrono (WebRTC leave, sync stop) for concluído.
@@ -169,6 +175,52 @@ fn ack_close_and_exit(app: tauri::AppHandle, window: tauri::Window) -> Result<()
     }
     app.exit(0);
     std::process::exit(0);
+}
+
+/// Registra um atalho global que emite evento para o frontend quando pressionado.
+/// O atalho deve estar no formato aceito pelo tauri-plugin-global-shortcut (ex: "CommandOrControl+Shift+V").
+#[tauri::command]
+async fn register_global_shortcut(app: tauri::AppHandle, shortcut: String, event_name: String) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::ShortcutState;
+
+    let event_clone = event_name.clone();
+    let gs = app.global_shortcut();
+    gs.on_shortcut(shortcut.as_str(), move |_app_handle, _shortcut, pressed| {
+        if pressed.state == ShortcutState::Pressed {
+            let _ = _app_handle.emit(&event_clone, ());
+        }
+    })
+    .map_err(|e| format!("Failed to register shortcut '{}': {}", shortcut, e))?;
+
+    Ok(())
+}
+
+/// Remove um atalho global previamente registrado.
+#[tauri::command]
+async fn unregister_global_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<(), String> {
+    let gs = app.global_shortcut();
+    gs.unregister(shortcut.as_str())
+        .map_err(|e| format!("Failed to unregister shortcut '{}': {}", shortcut, e))?;
+    Ok(())
+}
+
+
+/// Incrementa o contador de operações pendentes. Chamado pelo frontend ao iniciar upload/gravação.
+#[tauri::command]
+fn increment_pending_ops() {
+    PENDING_OPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Decrementa o contador de operações pendentes. Chamado pelo frontend ao completar upload/gravação.
+#[tauri::command]
+fn decrement_pending_ops() {
+    PENDING_OPS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Retorna true se há operações pendentes em andamento.
+#[tauri::command]
+fn has_pending_ops() -> bool {
+    PENDING_OPS.load(std::sync::atomic::Ordering::SeqCst) > 0
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -237,6 +289,11 @@ pub fn run() {
             set_splash_mode,
             set_main_mode,
             get_launch_invite_code,
+            increment_pending_ops,
+            decrement_pending_ops,
+            has_pending_ops,
+            register_global_shortcut,
+            unregister_global_shortcut,
             config_store::read_app_config,
             config_store::write_app_config,
             config_store::update_app_config_key,
@@ -251,3 +308,5 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+

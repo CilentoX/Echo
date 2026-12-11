@@ -48,6 +48,7 @@ pub fn store_token(
     api_base_url: Option<&str>,
     expires_at: Option<u64>,
 ) -> Result<(), String> {
+    validate_jwt_format(token)?;
     let stored = StoredToken {
         user_id: user_id.to_string(),
         token: token.to_string(),
@@ -137,6 +138,32 @@ fn delete_credential(service: &str, entry_name: &str) -> Result<(), String> {
         Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(keyring_err("limpar a sessão", e)),
     }
+}
+
+
+/// Valida formato básico de JWT: deve ter exatamente 3 partes separadas por '.'
+/// e cada parte deve conter apenas caracteres base64url válidos.
+fn validate_jwt_format(token: &str) -> Result<(), String> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 3 {
+        return Err(format!(
+            "token inválido: esperado formato JWT com 3 partes, encontrado {} parte(s)",
+            parts.len()
+        ));
+    }
+    for (i, part) in parts.iter().enumerate() {
+        if part.is_empty() {
+            return Err(format!("token inválido: parte {} está vazia", i + 1));
+        }
+        // Base64url: A-Z, a-z, 0-9, -, _ (sem padding obrigatório em JWT)
+        if !part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(format!(
+                "token inválido: parte {} contém caracteres não-base64url",
+                i + 1
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn keyring_err(action: &str, err: keyring::Error) -> String {
