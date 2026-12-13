@@ -142,6 +142,7 @@ export default function VoiceStage({
   const setParticipantVolume = useVoiceStore((s) => s.setParticipantVolume);
   const setScreenShareVolume = useVoiceStore((s) => s.setScreenShareVolume);
 
+  const participantVolumes = useSettingsStore((s) => s.participantVolumes);
 
  // Auto-attenuation: reduz volume dos não-focados quando há muitos participantes
  useEffect(() => {
@@ -181,7 +182,6 @@ export default function VoiceStage({
   const headphonesDevice = useSettingsStore((s) => s.headphonesDevice);
   const setMicrophoneDevice = useSettingsStore((s) => s.setMicrophoneDevice);
   const setHeadphonesDevice = useSettingsStore((s) => s.setHeadphonesDevice);
-  const participantVolumes = useSettingsStore((s) => s.participantVolumes);
   const screenShareVolumes = useSettingsStore((s) => s.screenShareVolumes);
   // Persistência da webcam do Estúdio no store (sobrevive a remontagens).
   const webcamPosition = useVoiceStore((s) => s.webcamPosition);
@@ -193,6 +193,9 @@ export default function VoiceStage({
   const showStatsPanel = useVoiceStore((s) => s.showStatsPanel);
   const toggleStatsPanel = useVoiceStore((s) => s.toggleStatsPanel);
   const [screenShareElapsed, setScreenShareElapsed] = useState(0);
+  const [screenShareModalOpen, setScreenShareModalOpen] = useState(false);
+ const _earlyEffectiveUserId = myUserId || (typeof matrixService?.getUserId === "function" ? matrixService.getUserId() : "") || "me";
+ const unmutedCount = participants.filter((p) => p.userId !== _earlyEffectiveUserId && !p.isMuted).length;
   const [activeSoundboardByUser, setActiveSoundboardByUser] = useState<Record<string, { emoji: string; name: string }>>({});
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
 
@@ -933,14 +936,7 @@ export default function VoiceStage({
         </button>
       </div>
     );
-  }
-
-  const remoteParticipantsList = participants.filter((p) => p.userId !== effectiveUserId);
- const renderParticipantCard = (participant: (typeof participants)[number]) => {
- const isRemote = participant.userId !== effectiveUserId;
- const focusIdx = isRemote ? remoteParticipantsList.findIndex((p) => p.userId === participant.userId) + 1 : undefined;
- const focusIndex = (focusIdx != null && focusIdx >= 1 && focusIdx <= 9) ? focusIdx : undefined;
-    const isMe = isMeId(participant.userId, effectiveUserId, myUserId);
+  } const renderParticipantCard = (participant: (typeof participants)[number]) => { const isMe = isMeId(participant.userId, effectiveUserId, myUserId);
     const memberUserId = isMe ? effectiveUserId : participant.userId;
     const memberNick = guildProfiles?.[memberUserId]?.nickname || participant.username;
     const memberAvatar =
@@ -1000,8 +996,7 @@ export default function VoiceStage({
         onVolumeChange={setParticipantVolume}
         onFocusStream={setActiveStreamUserId}
           onFocusParticipant={setFocusedParticipant}
- isFocused={focusedParticipantId != null && memberUserId === focusedParticipantId}
- focusIndex={focusIndex}
+ 
         openMemberId={openMemberId}
         setOpenMemberId={setOpenMemberId}
        canMuteOthers={canMuteOthers}
