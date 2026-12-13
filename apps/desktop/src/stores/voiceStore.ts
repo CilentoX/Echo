@@ -194,8 +194,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     const firstP = initialParticipants?.[0];
     const username = firstP?.username || "Você";
     const avatarUrl = firstP?.avatarUrl || null;
-    const isMuted = Boolean(firstP?.isMuted);
-    const isDeafened = Boolean(firstP?.isDeafened);
+    // Respeita o estado persistido de microphoneEnabled/headphonesEnabled do settingsStore
+    // para garantir consistência entre o transporte WebRTC e o VAD local
+    const settingsState = useSettingsStore.getState();
+    const isMuted = !settingsState.microphoneEnabled || Boolean(firstP?.isMuted);
+    const isDeafened = !settingsState.headphonesEnabled || Boolean(firstP?.isDeafened);
 
     const wasConnected = get().isConnected;
 
