@@ -4,10 +4,7 @@ import { useUiStore } from "@/stores/uiStore";
 import { useFriendsStore } from "@/stores/friendsStore";
 import { useUnreadStore } from "@/stores/unreadStore";
 import { PushPin, Plus, SignIn, Sparkle } from "@phosphor-icons/react";
-import CreateGuildModal from "@/features/guild/CreateGuildModal";
-import JoinGuildModal from "@/features/guild/JoinGuildModal";
 import GuildContextMenu from "@/features/guild/GuildContextMenu";
-import { matrixService } from "@/lib/matrix/instance";
 import MxcImage from "@/components/media/MxcImage";
 import {
   DndContext,
@@ -173,9 +170,7 @@ export default function CommunityRail({
   const homeTab = useUiStore((s) => s.homeTab);
   const setActiveGuild = useUiStore((s) => s.setActiveGuild);
   const setActiveChannel = useUiStore((s) => s.setActiveChannel);
-  const setHomeTab = useUiStore((s) => s.setHomeTab);
-  const myUserId = useUiStore((s) => s.myUserId);
-  const pinnedGuildIds = useUiStore((s) => s.pinnedGuilds);
+  const setHomeTab = useUiStore((s) => s.setHomeTab);  const pinnedGuildIds = useUiStore((s) => s.pinnedGuilds);
 
   // Guildas fixadas na dock de acesso rápido (preservando ordem de fixação)
   const pinnedGuilds = useMemo(() => {
@@ -228,44 +223,6 @@ export default function CommunityRail({
     [guilds, activeDragId],
   );
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [joinOpen, setJoinOpen] = useState(false);
-
-  const handleCreated = (guild: {
-    guildId: string;
-    name: string;
-    avatarUrl?: string | null;
-    bannerUrl?: string | null;
-    createdBy?: string | null;
-  }) => {
-    const effectiveCreator =
-      guild.createdBy ||
-      myUserId ||
-      (typeof matrixService?.getUserId === "function" ? matrixService.getUserId() : null) ||
-      null;
-    useSyncStore.getState().setGuilds([
-      ...guilds,
-      {
-        ...guild,
-        avatarUrl: guild.avatarUrl ?? null,
-        bannerUrl: guild.bannerUrl ?? null,
-        unreadCount: 0,
-        createdBy: effectiveCreator,
-      },
-    ]);
-    setActiveGuild(guild.guildId);
-  };
-
-  const handleJoined = (guild: { guildId: string; name: string }) => {
-    if (!guilds.some((g) => g.guildId === guild.guildId)) {
-      useSyncStore.getState().setGuilds([
-        ...guilds,
-        { guildId: guild.guildId, name: guild.name, avatarUrl: null, unreadCount: 0 },
-      ]);
-    }
-    setActiveGuild(guild.guildId);
-    setActiveChannel(null);
-  };
 
   const isHomeActive = (activeGuildId === "home" || !activeGuildId) && homeTab !== "discover";
 
@@ -400,7 +357,7 @@ export default function CommunityRail({
             type="button"
             aria-label="Criar guilda"
             title="Criar guilda"
-            onClick={() => (onOpenCreate ? onOpenCreate() : setCreateOpen(true))}
+            onClick={() => onOpenCreate?.()}
             className="cursor-pointer flex h-12 w-12 items-center justify-center rounded-full border border-dashed border-bd-subtle dark:border-white/[0.15] border-black/[0.15] text-mut hover:rounded-2xl hover:border-acc hover:text-acc hover:bg-acc/10 transition-all duration-200 active:scale-95"
           >
             <Plus size={20} aria-hidden />
@@ -414,7 +371,7 @@ export default function CommunityRail({
             type="button"
             aria-label="Entrar em uma guilda"
             title="Entrar em uma guilda (link ou código)"
-            onClick={() => (onOpenJoin ? onOpenJoin() : setJoinOpen(true))}
+            onClick={() => onOpenJoin?.()}
             className="cursor-pointer flex h-12 w-12 items-center justify-center rounded-full border border-dashed border-bd-subtle dark:border-white/[0.15] border-black/[0.15] text-mut hover:rounded-2xl hover:border-acc hover:text-acc hover:bg-acc/10 transition-all duration-200 active:scale-95"
           >
             <SignIn size={20} aria-hidden />

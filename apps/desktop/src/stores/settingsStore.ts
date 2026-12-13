@@ -60,6 +60,10 @@ export interface SettingsState {
   setQuickSwitchFavorites(ids: string[]): void;
   setParticipantVolume(userId: string, volume: number): void;
   setScreenShareVolume(userId: string, volume: number): void;
+  setAutoAttenuationEnabled(v: boolean): void;
+  setAutoAttenuationThreshold(v: number): void;
+  setAutoAttenuationVolume(v: number): void;
+  setFocusedParticipantId(v: string | null): void;
 
   setScreenShareResolution(v: "720p" | "1080p"): void;
   setScreenShareFps(v: 30 | 60): void;
@@ -236,20 +240,20 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     });
   },
 
- setAutoAttenuationEnabled: (v) => {
+ setAutoAttenuationEnabled: (v: boolean) => {
  set({ autoAttenuationEnabled: v });
  try { localStorage.setItem("echo:autoAttenuationEnabled", JSON.stringify(v)); } catch {}
  },
- setAutoAttenuationThreshold: (v) => {
+ setAutoAttenuationThreshold: (v: number) => {
  set({ autoAttenuationThreshold: v });
  try { localStorage.setItem("echo:autoAttenuationThreshold", JSON.stringify(v)); } catch {}
  },
- setAutoAttenuationVolume: (v) => {
+ setAutoAttenuationVolume: (v: number) => {
  set({ autoAttenuationVolume: v });
  try { localStorage.setItem("echo:autoAttenuationVolume", JSON.stringify(v)); } catch {}
  },
 
- setFocusedParticipantId: (v) => {
+ setFocusedParticipantId: (v: string | null) => {
  set({ focusedParticipantId: v });
  try { localStorage.setItem("echo:focusedParticipantId", JSON.stringify(v)); } catch {}
  },

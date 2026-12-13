@@ -194,7 +194,7 @@ export default function VoiceStage({
   const toggleStatsPanel = useVoiceStore((s) => s.toggleStatsPanel);
   const [screenShareElapsed, setScreenShareElapsed] = useState(0);
   const [screenShareModalOpen, setScreenShareModalOpen] = useState(false);
- const _earlyEffectiveUserId = myUserId || (typeof matrixService?.getUserId === "function" ? matrixService.getUserId() : "") || "me";
+ const _earlyEffectiveUserId = useUiStore.getState().myUserId || (typeof matrixService?.getUserId === "function" ? matrixService.getUserId() : "") || "me";
  const unmutedCount = participants.filter((p) => p.userId !== _earlyEffectiveUserId && !p.isMuted).length;
   const [activeSoundboardByUser, setActiveSoundboardByUser] = useState<Record<string, { emoji: string; name: string }>>({});
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
