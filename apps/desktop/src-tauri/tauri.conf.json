@@ -60,7 +60,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://echo-system.vercel.app/latest.json"
+        "https://raw.githubusercontent.com/CilentoX/Echo-site/main/latest.json"
       ],
       "pubkey": "RWQ7f12y1+JMPfEAdCeFtGmIIwccfx3FPCA4HcoyxYBsHcGBV0adNb+t"
     }
