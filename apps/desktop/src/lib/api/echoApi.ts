@@ -1139,7 +1139,7 @@ export class EchoApi {
       refreshToken: data.refreshToken,
       deviceId: data.deviceId,
       userId: data.userId,
-      expiresAt: Date.now() + 3600 * 1000, // 1 hour default
+      expiresAt: data.expiresAt ?? (Date.now() + 30 * 24 * 3600 * 1000), // 30 days default or server-provided
     };
   }
 
