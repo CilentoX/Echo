@@ -60,7 +60,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://echo-system.vercel.app/api/releases/latest"
+        "https://echo-system.vercel.app/latest.json"
       ],
       "pubkey": "RWQ7f12y1+JMPfEAdCeFtGmIIwccfx3FPCA4HcoyxYBsHcGBV0adNb+t"
     }
