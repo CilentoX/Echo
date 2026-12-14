@@ -44,6 +44,7 @@ import { hasChannelPermission } from "@/lib/permissions/channelPermissions";
 import SoundboardPopover, { playSoundboardById, type SoundEffect } from "./SoundboardPopover";
 import ScreenShareModal from "./ScreenShareModal";
 import type { ScreenShareConfig } from "@/stores/voiceStore";
+import { isTauri } from "@/lib/updater";
 import { voiceTransport } from "@/lib/media/voiceTransport";
 import ParticipantCard from "./components/ParticipantCard";
 import StatsPanel from "./components/StatsPanel";
@@ -485,32 +486,67 @@ export default function VoiceStage({
   const handleStartScreenShare = async (config: ScreenShareConfig) => {
     setScreenShareConfig(config);
     try {
-      if (typeof navigator !== "undefined" && navigator.mediaDevices?.getDisplayMedia) {
-        let stream: MediaStream;
-        const standardConstraints: DisplayMediaStreamOptions["video"] = {
-          frameRate: { ideal: config.fps, max: config.fps },
-          width: { ideal: config.resolution === "1080p" ? 1920 : 1280 },
-          height: { ideal: config.resolution === "1080p" ? 1080 : 720 },
-          displaySurface: config.sourceType === "screen" ? "monitor" : "window",
-        };
+      if (typeof navigator === "undefined" || !navigator.mediaDevices) {
+        setScreenSharing(false);
+        setScreenShareConfig(null);
+        return;
+      }
 
-        // Decide se tenta capturar áudio do sistema baseado na preferência do usuário
-        const wantSystemAudio = config.shareAudio !== false;
+      let stream: MediaStream;
+      const standardConstraints: DisplayMediaStreamOptions["video"] = {
+        frameRate: { ideal: config.fps, max: config.fps },
+        width: { ideal: config.resolution === "1080p" ? 1920 : 1280 },
+        height: { ideal: config.resolution === "1080p" ? 1080 : 720 },
+        displaySurface: config.sourceType === "screen" ? "monitor" : "window",
+      };
+      const wantSystemAudio = config.shareAudio !== false;
+
+      // No Tauri com sourceId específico: usa constraints proprietárias do Chromium
+      // para capturar janela/tela específica COM áudio do sistema
+      if (isTauri() && config.sourceId && config.sourceId !== "system-picker") {
+        const isWindow = config.sourceType === "window";
+        const mediaSourceId = isWindow
+          ? config.sourceId.replace("window:", "")
+          : config.sourceId.replace("screen:", "");
+        const chromeConstraints: Record<string, unknown> = {
+          video: {
+            mandatory: {
+              chromeMediaSource: "desktop",
+              chromeMediaSourceId: mediaSourceId,
+              maxWidth: config.resolution === "1080p" ? 1920 : 1280,
+              maxHeight: config.resolution === "1080p" ? 1080 : 720,
+              maxFrameRate: config.fps,
+            },
+          },
+          audio: wantSystemAudio
+            ? { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: mediaSourceId } }
+            : false,
+        };
+        try {
+          stream = await (navigator.mediaDevices as any).getUserMedia(chromeConstraints);
+        } catch (chromeErr: any) {
+          console.warn("[VoiceStage] Chromium desktop capture falhou, fallback para getDisplayMedia:", chromeErr);
+          const audioConstraints = wantSystemAudio
+            ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            : false;
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: standardConstraints,
+            audio: audioConstraints,
+          } as MediaStreamConstraints);
+        }
+      } else {
+        // Web ou system-picker: usa getDisplayMedia padrão
         const audioConstraints = wantSystemAudio
           ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
           : false;
-
         try {
           stream = await navigator.mediaDevices.getDisplayMedia({
             video: standardConstraints,
             audio: audioConstraints,
           } as MediaStreamConstraints);
         } catch (firstErr: any) {
-          if (firstErr?.name === "NotAllowedError" || firstErr?.name === "AbortError") {
-            throw firstErr;
-          }
+          if (firstErr?.name === "NotAllowedError" || firstErr?.name === "AbortError") throw firstErr;
           if (wantSystemAudio) {
-            // Fallback sem captura de áudio caso a plataforma não suporte
             console.warn("[VoiceStage] Captura de áudio do sistema falhou, tentando apenas vídeo");
             stream = await navigator.mediaDevices.getDisplayMedia({
               video: standardConstraints,
@@ -520,6 +556,7 @@ export default function VoiceStage({
             throw firstErr;
           }
         }
+      }
         screenStreamRef.current = stream;
         const videoTrack = stream.getVideoTracks()[0];
         if (videoTrack) {
@@ -539,9 +576,6 @@ export default function VoiceStage({
           contentHint: config.contentHint,
           qualityPreset: config.qualityPreset,
         });
-      } else {
-        setScreenSharing(true);
-      }
     } catch {
       // Se prompt for cancelado pelo usuário ou sem permissão
       setScreenSharing(false);

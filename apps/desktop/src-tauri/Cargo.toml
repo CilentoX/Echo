@@ -1,6 +1,6 @@
 [package]
 name = "echo-desktop"
-version = "0.1.28"
+version = "0.1.29"
 description = "Echo desktop client"
 authors = ["Echo"]
 edition = "2024"

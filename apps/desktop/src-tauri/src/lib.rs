@@ -78,7 +78,7 @@ fn setup_webview2_flags() {
     let current_args = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
 
     // Habilita captura de tela e auto-concede permissões de microfone/mídia sem exibir o popup nativo do navegador WebView2
-    let echo_args = "--disable-infobars --use-fake-ui-for-media-stream --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,PreloadMediaEngagementData --enable-usermedia-screen-capturing";
+    let echo_args = "--disable-infobars --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,PreloadMediaEngagementData --enable-usermedia-screen-capturing";
     let combined = if current_args.is_empty() {
         echo_args.to_string()
     } else {

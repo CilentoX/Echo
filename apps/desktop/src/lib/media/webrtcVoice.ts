@@ -875,6 +875,15 @@ class WebRtcVoiceManager {
         if (this.audioContext.state === "suspended") {
           void this.audioContext.resume().catch(() => {});
         }
+        // No Tauri/WebView2, o AudioContext pode voltar ao estado suspenso sem interação.
+        // Adiciona listeners one-shot para garantir resume na próxima interação do usuário.
+        const ensureResume = () => {
+          if (this.audioContext && this.audioContext.state === "suspended") {
+            void this.audioContext!.resume().catch(() => {});
+          }
+        };
+        window.addEventListener("pointerdown", ensureResume, { once: true, passive: true });
+        window.addEventListener("keydown", ensureResume, { once: true, passive: true });
 
         const source = this.audioContext.createMediaStreamSource(stream);
         const gain = this.audioContext.createGain();
@@ -908,8 +917,19 @@ class WebRtcVoiceManager {
       const targetMap = isScreenAudio ? this.screenAudioElements : this.audioElements;
       const audio = targetMap.get(peerId);
       if (audio) {
+        // Se o Web Audio falhou, o HTMLAudioElement é a ÚNICA saída — NÃO muta
         audio.muted = this.isDeafened;
         audio.volume = Math.max(0, Math.min(1, this.getEffectiveGain(peerId)));
+        // Retry de autoplay para WebView2/Tauri onde play() pode ser bloqueado silenciosamente
+        void audio.play().catch(() => {
+          const retryPlay = () => {
+            void audio.play().catch(() => {});
+            window.removeEventListener("pointerdown", retryPlay);
+            window.removeEventListener("keydown", retryPlay);
+          };
+          window.addEventListener("pointerdown", retryPlay, { once: true, passive: true });
+          window.addEventListener("keydown", retryPlay, { once: true, passive: true });
+        });
       }
     }
 

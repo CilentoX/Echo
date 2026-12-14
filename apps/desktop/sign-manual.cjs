@@ -3,8 +3,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const keyPath = path.join(__dirname, '.tauri-signing-key');
-const exePath = 'C:\\st\\sharestream\\x86_64-pc-windows-msvc\\release\\bundle\\nsis\\Echo_0.1.28_x64-setup.exe';
-const version = '0.1.28';
+const exePath = 'C:\\st\\sharestream\\x86_64-pc-windows-msvc\\release\\bundle\\nsis\\Echo_0.1.29_x64-setup.exe';
+const version = '0.1.29';
 
 console.log('Key exists:', fs.existsSync(keyPath));
 console.log('Exe exists:', fs.existsSync(exePath));
