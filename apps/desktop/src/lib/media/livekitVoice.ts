@@ -8,7 +8,7 @@ import {
 } from "livekit-client";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useEchoApi } from "@/lib/api/echoApi";
-import type { WebRtcCallbacks } from "./webrtcVoice";
+import type { VoiceCallbacks } from "./voiceTransport";
 
 export interface LiveKitConnectOptions {
   serverUrl: string;
@@ -22,7 +22,7 @@ export interface LiveKitConnectOptions {
  */
 class LiveKitVoiceManager {
   private room: Room | null = null;
-  private callbacks: WebRtcCallbacks = {};
+  private callbacks: VoiceCallbacks = {};
   private currentGuildId: string | null = null;
   private currentChannelId: string | null = null;
   private myUserId: string = "";
@@ -55,7 +55,7 @@ class LiveKitVoiceManager {
     avatarUrl: string | null,
     isMuted: boolean,
     isDeafened: boolean,
-    callbacks: WebRtcCallbacks,
+    callbacks: VoiceCallbacks,
     lkConfig: LiveKitConnectOptions,
   ): Promise<void> {
     await this.leave();
@@ -628,6 +628,172 @@ class LiveKitVoiceManager {
     this.isCameraOn = false;
     this.currentGuildId = null;
     this.currentChannelId = null;
+  }
+
+  /**
+   * Retorna o stream local agregado (microfone + câmera + screen share)
+   * para uso pelo VAD e outros consumidores.
+   */
+  public getLocalStream(): MediaStream | null {
+    if (!this.room) return null;
+    const tracks: MediaStreamTrack[] = [];
+    const localPub = this.room.localParticipant.trackPublications;
+    for (const pub of localPub.values()) {
+      const track = pub.track;
+      if (track && "mediaStreamTrack" in track && track.mediaStreamTrack) {
+        tracks.push(track.mediaStreamTrack);
+      }
+    }
+    return tracks.length > 0 ? new MediaStream(tracks) : null;
+  }
+
+  /**
+   * Armazena stream pré-aquecido para VAD.
+   * Se stream fornecido, publica track de microfone reutilizando constraints.
+   */
+  public setPrewarmedStream(stream: MediaStream | null) {
+    // Store for VAD; actual publishing happens in join() via settings
+    // This is a no-op for LiveKit since we publish directly in join()
+    // but kept for API parity with voiceTransport interface.
+    if (stream) {
+      // Could cache for quick reconnect, but not needed for now
+    }
+  }
+
+  /**
+   * Retorna estatísticas reais do publisher local (fps, resolução, bitrate, frames perdidos, RTT).
+   * Nota: LiveKit client SDK expõe stats via Room.getStats() ou Track.stats em versões mais novas.
+   * Esta implementação retorna nulls por enquanto; pode ser estendida quando a API estiver disponível.
+   */
+  public async getStreamStats(): Promise<{
+    fps: number | null;
+    width: number | null;
+    height: number | null;
+    bitrateKbps: number | null;
+    framesDropped: number | null;
+    rttMs: number | null;
+  }> {
+    if (!this.room) {
+      return { fps: null, width: null, height: null, bitrateKbps: null, framesDropped: null, rttMs: null };
+    }
+
+    // Try to get stats from Room if available (newer SDK versions)
+    try {
+      const roomAny = this.room as any;
+      if (typeof roomAny.getStats === "function") {
+        const stats = await roomAny.getStats();
+        let videoStats: any = null;
+        let audioStats: any = null;
+        for (const [, stat] of stats) {
+          if (stat.kind === "video" && stat.trackType === "local" && !videoStats) videoStats = stat;
+          if (stat.kind === "audio" && stat.trackType === "local" && !audioStats) audioStats = stat;
+        }
+        return {
+          fps: videoStats?.fps ?? null,
+          width: videoStats?.dimensions?.width ?? null,
+          height: videoStats?.dimensions?.height ?? null,
+          bitrateKbps: videoStats?.bitrate ?? audioStats?.bitrate ?? null,
+          framesDropped: videoStats?.framesDropped ?? null,
+          rttMs: audioStats?.rtt ?? videoStats?.rtt ?? null,
+        };
+      }
+    } catch {}
+
+    // Fallback: try track.stats (older SDK)
+    try {
+      let videoStats: any = null;
+      let audioStats: any = null;
+      for (const pub of this.room.localParticipant.trackPublications.values()) {
+        const track = pub.track;
+        if (track && typeof (track as any).getStats === "function") {
+          const stats = await (track as any).getStats();
+          for (const stat of stats) {
+            if (stat.kind === "video" && !videoStats) videoStats = stat;
+            if (stat.kind === "audio" && !audioStats) audioStats = stat;
+          }
+        }
+      }
+      return {
+        fps: videoStats?.fps ?? null,
+        width: videoStats?.dimensions?.width ?? null,
+        height: videoStats?.dimensions?.height ?? null,
+        bitrateKbps: videoStats?.bitrate ?? audioStats?.bitrate ?? null,
+        framesDropped: videoStats?.framesDropped ?? null,
+        rttMs: audioStats?.rtt ?? videoStats?.rtt ?? null,
+      };
+    } catch {}
+
+    return { fps: null, width: null, height: null, bitrateKbps: null, framesDropped: null, rttMs: null };
+  }
+
+  /**
+   * Retorna estatísticas de um peer remoto (RTT, frames perdidos).
+   * Nota: LiveKit client SDK expõe stats via Room.getStats() ou Track.stats em versões mais novas.
+   */
+  public async getPeerStats(peerId: string): Promise<{ rttMs: number | null; framesDropped: number | null }> {
+    if (!this.room) return { rttMs: null, framesDropped: null };
+
+    const participant = this.room.remoteParticipants.get(peerId);
+    if (!participant) return { rttMs: null, framesDropped: null };
+
+    // Try Room.getStats first (newer SDK)
+    try {
+      const roomAny = this.room as any;
+      if (typeof roomAny.getStats === "function") {
+        const stats = await roomAny.getStats();
+        let rttMs: number | null = null;
+        let framesDropped: number | null = null;
+        for (const [, stat] of stats) {
+          if (stat.participantId === peerId || stat.participantIdentity === peerId) {
+            if (stat.rtt !== undefined && rttMs === null) rttMs = stat.rtt;
+            if (stat.framesDropped !== undefined && framesDropped === null) framesDropped = stat.framesDropped;
+          }
+        }
+        return { rttMs, framesDropped };
+      }
+    } catch {}
+
+    // Fallback: try track.getStats (older SDK)
+    try {
+      let rttMs: number | null = null;
+      let framesDropped: number | null = null;
+      for (const pub of participant.trackPublications.values()) {
+        const track = pub.track;
+        if (track && typeof (track as any).getStats === "function") {
+          const stats = await (track as any).getStats();
+          for (const stat of stats) {
+            if (stat.rtt !== undefined && rttMs === null) rttMs = stat.rtt;
+            if (stat.framesDropped !== undefined && framesDropped === null) framesDropped = stat.framesDropped;
+          }
+        }
+      }
+      return { rttMs, framesDropped };
+    } catch {}
+
+    return { rttMs: null, framesDropped: null };
+  }
+
+  /**
+   * Spatial audio não é suportado nativamente no LiveKit client-side.
+   * Mantido para paridade de API; loga warning se enabled=true.
+   */
+  public setSpatialAudioEnabled(enabled: boolean) {
+    if (enabled) {
+      console.warn("[livekitVoice] Spatial audio not supported in LiveKit client; ignoring.");
+    }
+  }
+
+  /**
+   * Retorna constraints de áudio atuais (para VAD).
+   */
+  public getAudioConstraints(): MediaTrackConstraints {
+    const s = useSettingsStore.getState();
+    return {
+      deviceId: s.microphoneDevice && s.microphoneDevice !== "default" ? { ideal: s.microphoneDevice } : undefined,
+      echoCancellation: s.echoCancellation ?? true,
+      noiseSuppression: s.noiseSuppression ?? true,
+      autoGainControl: s.autoGainControl ?? true,
+    };
   }
 }
 

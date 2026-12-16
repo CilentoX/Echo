@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { webrtcVoice } from "@/lib/media/webrtcVoice";
+import { voiceTransport } from "@/lib/media/voiceTransport";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 export interface UseVoiceActivityOptions {
@@ -69,13 +69,13 @@ async function startSharedAudio() {
   setupAutoplayResume();
 
   try {
-    // Elimina abertura concorrente dupla de microfone reutilizando stream ativa do WebRTC se já existir
-    const rtcStream = webrtcVoice.getLocalStream();
+    // Elimina abertura concorrente dupla de microfone reutilizando stream ativa do transporte de voz se já existir
+    const rtcStream = voiceTransport.getLocalStream();
     const hasActiveRtcStream = Boolean(
       rtcStream && rtcStream.getAudioTracks().some((t) => t.readyState === "live"),
     );
 
-    const constraints = webrtcVoice.getAudioConstraints();
+    const constraints = voiceTransport.getAudioConstraints();
     const stream = hasActiveRtcStream && rtcStream
       ? rtcStream
       : await navigator.mediaDevices.getUserMedia({
@@ -91,7 +91,7 @@ async function startSharedAudio() {
     }
 
     sharedMediaStream = stream;
-    webrtcVoice.setPrewarmedStream(stream);
+    voiceTransport.setPrewarmedStream(stream);
     const ctx = new AudioContextClass();
     sharedAudioContext = ctx;
 
@@ -271,7 +271,7 @@ async function startSharedAudio() {
 }
 
 export function stopSharedAudio() {
-  webrtcVoice.setPrewarmedStream(null);
+  voiceTransport.setPrewarmedStream(null);
   if (sharedInterval) {
     clearInterval(sharedInterval);
     sharedInterval = null;
@@ -289,8 +289,8 @@ export function stopSharedAudio() {
     sharedAnalyserNode = null;
   }
   if (sharedMediaStream) {
-    const isOwnedByRtc = sharedMediaStream === webrtcVoice.getLocalStream();
-    if (!isOwnedByRtc) {
+    const isOwnedByTransport = sharedMediaStream === voiceTransport.getLocalStream();
+    if (!isOwnedByTransport) {
       sharedMediaStream.getTracks().forEach((t) => t.stop());
     }
     sharedMediaStream = null;

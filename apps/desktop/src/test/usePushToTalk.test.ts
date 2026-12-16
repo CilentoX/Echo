@@ -3,11 +3,11 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { usePushToTalk } from "@/features/voice/usePushToTalk";
 import { useVoiceStore } from "@/stores/voiceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { webrtcVoice } from "@/lib/media/webrtcVoice";
+import { voiceTransport } from "@/lib/media/voiceTransport";
 import { audioEngine } from "@/lib/media/audioEngine";
 
-vi.mock("@/lib/media/webrtcVoice", () => ({
-  webrtcVoice: {
+vi.mock("@/lib/media/voiceTransport", () => ({
+  voiceTransport: {
     setMicrophoneMuted: vi.fn(),
   },
 }));
@@ -45,7 +45,7 @@ describe("usePushToTalk Hook", () => {
 
   it("silencia o microfone ao inicializar em modo push_to_talk conectado", () => {
     renderHook(() => usePushToTalk());
-    expect(webrtcVoice.setMicrophoneMuted).toHaveBeenCalledWith(true);
+    expect(voiceTransport.setMicrophoneMuted).toHaveBeenCalledWith(true);
   });
 
   it("ativa fala e desmuta o microfone ao segurar a tecla configurada", () => {
@@ -56,7 +56,7 @@ describe("usePushToTalk Hook", () => {
     });
 
     expect(useSettingsStore.getState().pttActive).toBe(true);
-    expect(webrtcVoice.setMicrophoneMuted).toHaveBeenCalledWith(false);
+    expect(voiceTransport.setMicrophoneMuted).toHaveBeenCalledWith(false);
     expect(useVoiceStore.getState().isSpeaking).toBe(true);
     expect(audioEngine.playPttActivate).toHaveBeenCalledTimes(1);
   });
@@ -82,7 +82,7 @@ describe("usePushToTalk Hook", () => {
     });
 
     expect(useSettingsStore.getState().pttActive).toBe(false);
-    expect(webrtcVoice.setMicrophoneMuted).toHaveBeenLastCalledWith(true);
+    expect(voiceTransport.setMicrophoneMuted).toHaveBeenLastCalledWith(true);
     expect(useVoiceStore.getState().isSpeaking).toBe(false);
     expect(audioEngine.playPttDeactivate).toHaveBeenCalledTimes(1);
   });
@@ -110,4 +110,3 @@ describe("usePushToTalk Hook", () => {
     expect(useVoiceStore.getState().isSpeaking).toBe(false);
   });
 });
-

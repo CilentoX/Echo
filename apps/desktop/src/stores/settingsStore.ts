@@ -297,8 +297,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setMicrophoneDevice: (id) => {
     set({ microphoneDevice: id });
     persistAudioConfig({ microphoneDevice: id });
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      void webrtcVoice.switchMicrophone(id);
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      void voiceTransport.switchMicrophone(id);
     }).catch(() => {});
   },
   setCameraEnabled: (v) => set({ cameraEnabled: v }),
@@ -310,9 +310,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setHeadphonesDevice: (id) => {
     set({ headphonesDevice: id });
     persistAudioConfig({ headphonesDevice: id });
-    // Aplica setSinkId em todos os peers remotos ativos via webrtcVoice
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      void webrtcVoice.setOutputDevice(id);
+    // Aplica setSinkId em todos os peers remotos ativos via voiceTransport
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      void voiceTransport.setOutputDevice(id);
     }).catch(() => {});
   },
 
@@ -323,29 +323,29 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setOutputVolume: (v) => {
     set({ outputVolume: v });
     persistAudioConfig({ outputVolume: v });
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      webrtcVoice.setMasterOutputVolume(v);
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      voiceTransport.setMasterOutputVolume(v);
     }).catch(() => {});
   },
   setNoiseSuppression: (v) => {
     set({ noiseSuppression: v });
     persistAudioConfig({ noiseSuppression: v });
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      void webrtcVoice.updateAudioConstraints({ noiseSuppression: v });
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      void voiceTransport.updateAudioConstraints({ noiseSuppression: v });
     }).catch(() => {});
   },
   setEchoCancellation: (v) => {
     set({ echoCancellation: v });
     persistAudioConfig({ echoCancellation: v });
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      void webrtcVoice.updateAudioConstraints({ echoCancellation: v });
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      void voiceTransport.updateAudioConstraints({ echoCancellation: v });
     }).catch(() => {});
   },
   setAutoGainControl: (v) => {
     set({ autoGainControl: v });
     persistAudioConfig({ autoGainControl: v });
-    import("@/lib/media/voiceTransport").then(({ voiceTransport: webrtcVoice }) => {
-      void webrtcVoice.updateAudioConstraints({ autoGainControl: v });
+    import("@/lib/media/voiceTransport").then(({ voiceTransport }) => {
+      void voiceTransport.updateAudioConstraints({ autoGainControl: v });
     }).catch(() => {});
   },
   setInputMode: (mode) => {

@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { useSettingsStore } from "./settingsStore";
 import { useUiStore } from "./uiStore";
-import { webrtcVoice } from "@/lib/media/webrtcVoice";
 import { voiceTransport } from "@/lib/media/voiceTransport";
 import { audioEngine } from "@/lib/media/audioEngine";
 import { playVoiceJoin, playVoiceLeave } from "@/lib/notifications/sound";
@@ -179,15 +178,16 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
  autoAttenuationThreshold: (() => { try { return useSettingsStore.getState().autoAttenuationThreshold; } catch { return 10; } })(),
  autoAttenuationVolume: (() => { try { return useSettingsStore.getState().autoAttenuationVolume; } catch { return 30; } })(),
 
-  connectVoice: (guildId, guildName, channelId, channelName, initialParticipants) => {
+  connectVoice: async (guildId, guildName, channelId, channelName, initialParticipants) => {
       // Se já estiver conectado no mesmo canal, não faz nada
       if (get().activeVoiceChannelId === channelId && get().isConnected) return;
 
       // CRITICAL: Always leave previous channel before joining new one to prevent ghost presence
       const prevChannelId = get().activeVoiceChannelId;
-      if (prevChannelId && prevChannelId !== channelId) {
-        // Synchronously notify backend of departure before joining new channel
-        void voiceTransport.leave();
+      const wasConnected = get().isConnected;
+      if (prevChannelId && prevChannelId !== channelId && wasConnected) {
+        // Awaited so the backend clears presence before the new channel join
+        await voiceTransport.leave();
       }
 
     const myUserId = useUiStore.getState().myUserId || "me";
@@ -199,8 +199,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     const settingsState = useSettingsStore.getState();
     const isMuted = !settingsState.microphoneEnabled || Boolean(firstP?.isMuted);
     const isDeafened = !settingsState.headphonesEnabled || Boolean(firstP?.isDeafened);
-
-    const wasConnected = get().isConnected;
 
     set({
       activeVoiceGuildId: guildId,
@@ -239,7 +237,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
         onParticipantsUpdate: (serverParticipants) => {
           set((state) => {
             const currentUiId = useUiStore.getState().myUserId;
-            const currentRealId = currentUiId || webrtcVoice.getMyUserId() || myUserId || "me";
+            const currentRealId = currentUiId || myUserId || "me";
             const myNorm = currentRealId.toLowerCase();
 
             const currentMyUser = state.participants.find((p) => {
