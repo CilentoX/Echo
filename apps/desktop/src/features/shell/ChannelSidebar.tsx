@@ -881,40 +881,23 @@ export default function ChannelSidebar({
       const currentVoiceGuildId = useVoiceStore.getState().activeVoiceGuildId;
       const myId = effectiveUserId || "me";
 
-      // Preserva a presença otimista do usuário local para evitar atraso ou reversão visual
+      // Copia o snapshot do backend sem descartar a mesma conta em outros canais:
+      // a mesma conta pode estar em calls diferentes em dispositivos diferentes (sessões distintas).
+      const merged: Record<string, any[]> = {};
+      for (const [cid, pList] of Object.entries(channels)) {
+        merged[cid] = Array.isArray(pList) ? [...pList] : [];
+      }
+
+      // Preserva a presença otimista do usuário local APENAS no canal atual deste dispositivo
+      // para evitar atraso ou reversão visual enquanto o backend não confirma.
       if (currentVoiceChannelId && currentVoiceGuildId === activeGuildId) {
-        const merged: Record<string, any[]> = {};
-        for (const [cid, pList] of Object.entries(channels)) {
-          const list = Array.isArray(pList) ? pList : [];
-          if (cid === currentVoiceChannelId) {
-            const hasMe = list.some(
-              (p) => p.userId === myId || p.userId === "me" || (myUserId ? p.userId === myUserId : false),
-            );
-            if (!hasMe) {
-              merged[cid] = [
-                ...list,
-                {
-                  userId: myId,
-                  username: myEffectiveName,
-                  avatarUrl: myEffectiveAvatar,
-                  isMuted: !microphoneEnabled,
-                  isDeafened: !headphonesEnabled,
-                  isSpeaking: false,
-                  volume: 100,
-                },
-              ];
-            } else {
-              merged[cid] = list;
-            }
-          } else {
-            merged[cid] = list.filter(
-              (p) => p.userId !== myId && p.userId !== "me" && p.userId !== myUserId,
-            );
-          }
-        }
-        // Se o canal atual não constar no snapshot do backend (ex: recém-conectado), garante presença local
-        if (!merged[currentVoiceChannelId]) {
+        const list = merged[currentVoiceChannelId] ?? [];
+        const hasMe = list.some(
+          (p) => p.userId === myId || p.userId === "me" || (myUserId ? p.userId === myUserId : false),
+        );
+        if (!hasMe) {
           merged[currentVoiceChannelId] = [
+            ...list,
             {
               userId: myId,
               username: myEffectiveName,
@@ -926,28 +909,9 @@ export default function ChannelSidebar({
             },
           ];
         }
-        setGuildVoiceState(merged);
-      } else {
-        // Se o usuário local NÃO está conectado à voz no app,
-        // remove qualquer vestígio do usuário local dos canais para evitar ghosting visual de sessão anterior
-        const sanitized: Record<string, any[]> = {};
-        let hasStaleSelf = false;
-        for (const [cid, pList] of Object.entries(channels)) {
-          const list = Array.isArray(pList) ? pList : [];
-          const withoutMe = list.filter(
-            (p) => p.userId !== myId && p.userId !== "me" && p.userId !== myUserId,
-          );
-          if (withoutMe.length !== list.length) {
-            hasStaleSelf = true;
-          }
-          sanitized[cid] = withoutMe;
-        }
-        if (hasStaleSelf) {
-          const api = useEchoApi();
-          void api.leaveVoiceChannel("current").catch(() => {});
-        }
-        setGuildVoiceState(sanitized);
       }
+
+      setGuildVoiceState(merged);
     };
 
     // 1. Snapshot inicial imediato

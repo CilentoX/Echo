@@ -1,5 +1,6 @@
 import { useEchoApi } from "@/lib/api/echoApi";
 import { livekitVoice } from "./livekitVoice";
+import { getVoiceSessionId } from "./voiceSession";
 
 /**
  * Voice callbacks interface (formerly WebRtcCallbacks).
@@ -43,7 +44,12 @@ class VoiceTransportRouter {
 
     let res: any;
     try {
-      res = await api.getVoiceToken(channelId, { username, avatarUrl });
+      res = await api.getVoiceToken(channelId, {
+        username,
+        avatarUrl,
+        sessionId: getVoiceSessionId(),
+        guildId,
+      });
     } catch (err) {
       callbacks.onError?.(err instanceof Error ? err : new Error(String(err)));
       callbacks.onConnectionStateChange?.("disconnected");

@@ -9,6 +9,7 @@ import {
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useEchoApi } from "@/lib/api/echoApi";
 import type { VoiceCallbacks } from "./voiceTransport";
+import { getVoiceSessionId } from "./voiceSession";
 
 export interface LiveKitConnectOptions {
   serverUrl: string;
@@ -45,7 +46,49 @@ class LiveKitVoiceManager {
   private publishedScreenTracks: MediaStreamTrack[] = [];
   private publishedCameraTracks: MediaStreamTrack[] = [];
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
- private _mutedIdentities: Set<string> = new Set();
+  private _mutedIdentities: Set<string> = new Set();
+
+  /**
+   * Resolves the real user ID (Matrix ID) from a LiveKit participant.
+   * LiveKit identity is `${userId}#${sessionId}`; metadata also carries userId.
+   */
+  private resolveParticipantUserId(p: any): string {
+    try {
+      if (p?.metadata) {
+        const parsed = JSON.parse(p.metadata);
+        if (parsed && typeof parsed.userId === "string" && parsed.userId) {
+          return parsed.userId;
+        }
+      }
+    } catch {}
+    const identity = String(p?.identity ?? "");
+    const hashIdx = identity.indexOf("#");
+    return hashIdx > 0 ? identity.slice(0, hashIdx) : identity;
+  }
+
+  private resolveParticipantSessionId(p: any): string | null {
+    try {
+      if (p?.metadata) {
+        const parsed = JSON.parse(p.metadata);
+        if (parsed && typeof parsed.sessionId === "string" && parsed.sessionId) {
+          return parsed.sessionId;
+        }
+      }
+    } catch {}
+    const identity = String(p?.identity ?? "");
+    const hashIdx = identity.indexOf("#");
+    return hashIdx > 0 ? identity.slice(hashIdx + 1) || null : null;
+  }
+
+  private findLiveKitIdentityForUser(userId: string): string | null {
+    if (!this.room) return null;
+    for (const p of [this.room.localParticipant, ...this.room.remoteParticipants.values()]) {
+      if (this.resolveParticipantUserId(p) === userId) {
+        return p.identity;
+      }
+    }
+    return null;
+  }
 
   public async join(
     guildId: string,
@@ -128,6 +171,7 @@ class LiveKitVoiceManager {
             isDeafened,
             isScreenSharing: false,
             hasCamera: false,
+            sessionId: getVoiceSessionId(),
           })
           .catch(() => {});
       }
@@ -145,11 +189,11 @@ class LiveKitVoiceManager {
   private bindRoomEvents(room: Room) {
     room.on(RoomEvent.ParticipantConnected, (participant: RemoteParticipant) => {
       this.syncParticipantsFromRoom();
-      this.callbacks.onPeerConnected?.(participant.identity);
+      this.callbacks.onPeerConnected?.(this.resolveParticipantUserId(participant));
     });
 
     room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
-      const pid = participant.identity;
+      const pid = this.resolveParticipantUserId(participant);
       this.cleanupRemoteAudio(pid);
       this.remoteScreenStreams.delete(pid);
       this.remoteCameraStreams.delete(pid);
@@ -162,7 +206,7 @@ class LiveKitVoiceManager {
     room.on(
       RoomEvent.TrackSubscribed,
       (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
-        const pid = participant.identity;
+        const pid = this.resolveParticipantUserId(participant);
         const stream = new MediaStream([track.mediaStreamTrack]);
 
         if (track.kind === Track.Kind.Audio) {
@@ -185,7 +229,7 @@ class LiveKitVoiceManager {
     room.on(
       RoomEvent.TrackUnsubscribed,
       (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
-        const pid = participant.identity;
+        const pid = this.resolveParticipantUserId(participant);
         if (track.kind === Track.Kind.Audio) {
           const isScreenAudio = pub.source === Track.Source.ScreenShareAudio;
           this.cleanupRemoteAudio(pid, isScreenAudio);
@@ -207,12 +251,13 @@ class LiveKitVoiceManager {
     room.on(RoomEvent.TrackUnmuted, () => this.syncParticipantsFromRoom());
 
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
-      const speakingIds = new Set(speakers.map((s) => s.identity));
+      const speakingIds = new Set(speakers.map((s) => this.resolveParticipantUserId(s)));
       const localSpeaking = !this.isMuted && !this.isDeafened && speakingIds.has(this.myUserId);
       this.callbacks.onSpeakingChange?.(localSpeaking);
 
       for (const p of room.remoteParticipants.values()) {
-        this.callbacks.onParticipantSpeaking?.(p.identity, speakingIds.has(p.identity));
+        const uid = this.resolveParticipantUserId(p);
+        this.callbacks.onParticipantSpeaking?.(uid, speakingIds.has(uid));
       }
     });
 
@@ -220,7 +265,7 @@ class LiveKitVoiceManager {
       try {
         const decoded = JSON.parse(new TextDecoder().decode(payload));
         if (decoded?.type === "soundboard" && typeof decoded.soundId === "string" && !this.isDeafened) {
-          const fromUserId = participant?.identity || "";
+          const fromUserId = participant ? this.resolveParticipantUserId(participant) : "";
           if (typeof window !== "undefined") {
             window.dispatchEvent(
               new CustomEvent("echo:soundboard-play", {
@@ -257,9 +302,11 @@ class LiveKitVoiceManager {
         (pub: any) => pub.source === Track.Source.Camera && !pub.isMuted,
       );
 
+      const userId = this.resolveParticipantUserId(p);
       return {
-        userId: p.identity,
-        username: p.name || p.identity.replace(/^@/, "").split(":")[0],
+        userId,
+        sessionId: this.resolveParticipantSessionId(p),
+        username: p.name || userId.replace(/^@/, "").split(":")[0],
         avatarUrl,
         isMuted: isLocal ? this.isMuted : !p.isMicrophoneEnabled,
         isDeafened: isLocal ? this.isDeafened : false,
@@ -367,13 +414,15 @@ class LiveKitVoiceManager {
  * do alvo. Não é server-mute global, mas evita que o moderador receba o áudio.
  * Para mute global verdadeiro, implementar endpoint no backend via LiveKit Server SDK.
  */
- public muteRemoteParticipant(identity: string, muted: boolean) {
+ public muteRemoteParticipant(userId: string, muted: boolean) {
  if (!this.room) return;
- if (muted) this._mutedIdentities.add(identity);
- else this._mutedIdentities.delete(identity);
+ if (muted) this._mutedIdentities.add(userId);
+ else this._mutedIdentities.delete(userId);
  try {
- const permissions = Array.from(this._mutedIdentities).map((id) => ({
- participantIdentity: id,
+ const permissions = Array.from(this._mutedIdentities)
+ .map((id) => this.findLiveKitIdentityForUser(id) || id)
+ .map((identity) => ({
+ participantIdentity: identity,
  allowed: false,
  }));
  this.room.localParticipant.setTrackSubscriptionPermissions(true, permissions as any);
@@ -576,6 +625,7 @@ class LiveKitVoiceManager {
           guildId: this.currentGuildId,
           username: username || this.myUserId,
           avatarUrl: avatarUrl ?? null,
+          sessionId: getVoiceSessionId(),
           isSpeaking: false,
           isMuted: this.isMuted,
           isDeafened: this.isDeafened,
@@ -597,7 +647,7 @@ class LiveKitVoiceManager {
       try {
         const api = useEchoApi();
         if (typeof api?.leaveVoiceChannel === "function") {
-          void api.leaveVoiceChannel(chId).catch(() => {});
+          await api.leaveVoiceChannel(chId, getVoiceSessionId()).catch(() => {});
         }
       } catch {}
     }
@@ -628,6 +678,7 @@ class LiveKitVoiceManager {
     this.isCameraOn = false;
     this.currentGuildId = null;
     this.currentChannelId = null;
+    this._mutedIdentities.clear();
   }
 
   /**
@@ -733,7 +784,8 @@ class LiveKitVoiceManager {
   public async getPeerStats(peerId: string): Promise<{ rttMs: number | null; framesDropped: number | null }> {
     if (!this.room) return { rttMs: null, framesDropped: null };
 
-    const participant = this.room.remoteParticipants.get(peerId);
+    const identity = this.findLiveKitIdentityForUser(peerId);
+    const participant = identity ? this.room.remoteParticipants.get(identity) : undefined;
     if (!participant) return { rttMs: null, framesDropped: null };
 
     // Try Room.getStats first (newer SDK)
@@ -744,7 +796,7 @@ class LiveKitVoiceManager {
         let rttMs: number | null = null;
         let framesDropped: number | null = null;
         for (const [, stat] of stats) {
-          if (stat.participantId === peerId || stat.participantIdentity === peerId) {
+          if (stat.participantId === peerId || stat.participantIdentity === peerId || stat.participantIdentity === identity) {
             if (stat.rtt !== undefined && rttMs === null) rttMs = stat.rtt;
             if (stat.framesDropped !== undefined && framesDropped === null) framesDropped = stat.framesDropped;
           }

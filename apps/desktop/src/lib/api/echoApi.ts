@@ -1625,8 +1625,9 @@ export class EchoApi {
       isDeafened?: boolean;
       isScreenSharing?: boolean;
       hasCamera?: boolean;
+      sessionId?: string;
     },
-  ): Promise<{ success: boolean; channelId: string; participants: any[] }> {
+  ): Promise<{ success: boolean; channelId: string; participants: any[]; sessionId?: string | null }> {
     const encoded = encodeURIComponent(channelId);
     const res = await this.post(`/api/channels/${encoded}/voice/join`, data);
     if (!res.ok) throw new Error(`Failed to join voice channel: ${res.status}`);
@@ -1636,8 +1637,15 @@ export class EchoApi {
   /** Requests a LiveKit SFU JWT token if LiveKit is enabled on the backend. */
   async getVoiceToken(
     channelId: string,
-    data?: { username?: string; avatarUrl?: string | null },
-  ): Promise<{ enabled: boolean; serverUrl: string | null; token: string | null; roomName?: string }> {
+    data?: { username?: string; avatarUrl?: string | null; sessionId?: string; guildId?: string },
+  ): Promise<{
+    enabled: boolean;
+    serverUrl: string | null;
+    token: string | null;
+    roomName?: string;
+    identity?: string;
+    sessionId?: string | null;
+  }> {
     const encoded = encodeURIComponent(channelId);
     const res = await this.post(`/api/channels/${encoded}/voice/token`, data ?? {});
     if (!res.ok) return { enabled: false, serverUrl: null, token: null };
@@ -1656,6 +1664,7 @@ export class EchoApi {
       isDeafened?: boolean;
       isScreenSharing?: boolean;
       hasCamera?: boolean;
+      sessionId?: string;
     },
   ): Promise<{ channelId: string; participants: any[]; myUserId?: string }> {
     const encoded = encodeURIComponent(channelId);
@@ -1664,10 +1673,10 @@ export class EchoApi {
     return res.json();
   }
 
-  /** Leave a voice channel. */
-  async leaveVoiceChannel(channelId?: string): Promise<{ success: boolean }> {
+  /** Leave a voice channel (only the current device session when sessionId is provided). */
+  async leaveVoiceChannel(channelId?: string, sessionId?: string): Promise<{ success: boolean }> {
     const encoded = channelId ? encodeURIComponent(channelId) : "current";
-    const res = await this.post(`/api/channels/${encoded}/voice/leave`, {});
+    const res = await this.post(`/api/channels/${encoded}/voice/leave`, sessionId ? { sessionId } : {});
     if (!res.ok) throw new Error(`Failed to leave voice channel: ${res.status}`);
     return res.json();
   }
