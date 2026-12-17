@@ -13,7 +13,7 @@ if (!fs.existsSync(sigPath)) {
 
 // O arquivo .sig gerado pelo Tauri/Minisign já é a assinatura base64 oficial.
 // NÃO deve ser codificado em base64 novamente!
-const signature = fs.readFileSync(sigPath, 'utf8').trim();
+const signature = fs.readFileSync(sigPath, 'utf8').trim().replace(/\r\n/g, '\n');
 
 const notes = process.argv[3] || `Echo v${version}: Edição e exclusão persistente de canais, reforço de segurança e bloqueio em DMs, sincronização de avatar no Synapse e otimizações de performance.`;
 
