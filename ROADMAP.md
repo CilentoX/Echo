@@ -1,7 +1,7 @@
 # 🗺️ Roadmap Echo — Correções e Melhorias
 
 > Planejamento estratégico para evolução do Echo em 4 fases priorizadas.
-> Última atualização: 2026-11-10
+> Última atualização: 2026-12-17
 
 ---
 
@@ -11,22 +11,21 @@
 - **Arquitetura moderna**: Tauri v2 (Rust) + React 19 + Matrix Synapse + Fastify
 - **Self-hosted e open-source**: controle total dos dados
 - **SSO via Google OIDC** bem implementado (loopback listener)
+- **LiveKit SFU** para voz escalável (suporta 50+ peers por canal)
 - **SSE para voz em tempo real** (<20ms latency)
 - **Convites HTML bonitos** com deep link `echo://invite/`
 - **Keyring nativo** para armazenamento seguro de tokens
-- **Schema Prisma bem modelado** (guildas, canais, cargos, amizades)
+- **Schema Prisma bem modelado** (guildas, canais, cargos, amizades, estado de voz)
 
 ### ⚠️ Gaps Críticos Identificados
 1. **Sem E2EE** — Matrix suporta criptografia ponta-a-ponta, mas não está habilitada
-2. **WebRTC mesh** não escala além de ~6 peers por canal de voz
-3. **Sem observabilidade** — logs estruturados, métricas, tracing
-4. **Push-to-talk sem global shortcut** — precisa focar na janela
-5. **Rate limiting genérico** — 300 req/min global, sem granularidade por endpoint
-6. **Sem documentação OpenAPI/Swagger** — rotas difíceis de consumir
-7. **Sem circuit breaker** em chamadas externas (Matrix proxy)
-8. **Tipagem fraca** em algumas rotas Fastify (sem TypeBox/JSON Schema)
-9. **Sem testes E2E** — apenas unitários isolados
-10. **Heartbeat de voz agressivo** (2s) pode sobrecarregar API em guildas grandes
+2. **Sem observabilidade** — logs estruturados, métricas, tracing
+3. **Rate limiting genérico** — 300 req/min global, sem granularidade por endpoint
+4. **Sem documentação OpenAPI/Swagger** — rotas difíceis de consumir
+5. **Sem circuit breaker** em chamadas externas (Matrix proxy)
+6. **Tipagem fraca** em algumas rotas Fastify (sem TypeBox/JSON Schema)
+7. **Sem testes E2E** — apenas unitários isolados
+8. **Heartbeat de voz** depende de cliente — webhook LiveKit sincroniza mas não é fonte primária
 
 ### 🔧 Plugins Instalados para Acelerar
 | Plugin | Uso no Roadmap |
@@ -105,9 +104,9 @@
 - [ ] **Queue de mensagens offline** — sync quando reconectar
 - [ ] **Graceful degradation** — UI funciona mesmo sem API (cached data)
 
-### 2.4 ⌨️ Global Shortcuts
-- [ ] **Push-to-talk global** com `@tauri-apps/plugin-global-shortcut`
-- [ ] **Mute/deafen global** — atalhos funcionam fora da janela
+### 2.4 ⌨️ Global Shortcuts ✅ CONCLUÍDO
+- [x] **Push-to-talk global** com `@tauri-apps/plugin-global-shortcut`
+- [x] **Mute/deafen global** — atalhos funcionam fora da janela (Ctrl+Shift+M, Ctrl+Shift+D)
 - [ ] **Atalhos personalizáveis** pelo usuário
 - [ ] **Overlay de status** quando mutado fora da janela
 
@@ -128,12 +127,12 @@
 
 **Referência**: Matrix SDK Crypto, Olm/Megolm protocols
 
-### 3.2 🎙️ SFU (Selective Forwarding Unit)
-- [ ] **Substituir mesh WebRTC** por SFU para escalar >6 peers
-- [ ] **Avaliar LiveKit** vs **mediasoup** vs **ion-sfu**
-- [ ] **Deploy dedicado** no Coolify (serviço separado)
-- [ ] **Fallback para mesh** em chamadas pequenas (<4 peers)
-- [ ] **Simulcast** — qualidade adaptativa por banda
+### 3.2 🎙️ SFU (Selective Forwarding Unit) ✅ CONCLUÍDO
+- [x] **Substituir mesh WebRTC** por SFU para escalar >6 peers
+- [x] **LiveKit** implementado como único transporte de voz (self-hosted no VPS)
+- [x] **Deploy dedicado** no Dokploy (serviço echo-livekit)
+- [x] **Validação de guild membership** em /voice/token e /move-user
+- [ ] **Simulcast** — qualidade adaptativa por banda (LiveKit suporta, não configurado)
 
 **Plugin recomendado**: `cto-toolkit` (architecture decisions)
 
