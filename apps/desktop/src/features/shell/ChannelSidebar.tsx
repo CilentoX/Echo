@@ -48,6 +48,7 @@ import { hasChannelPermission, isSameUser } from "@/lib/permissions/channelPermi
 import type { ChannelSummary } from "@/lib/matrix/types";
 import { ECHO_API_CONFIG } from "@/lib/api/config";
 import { useEchoApi } from "@/lib/api/echoApi";
+import { getVoiceSessionId } from "@/lib/media/voiceSession";
 import {
   ChannelSidebarHeader,
   GuildBannerHeader,
@@ -274,18 +275,23 @@ export default function ChannelSidebar({
 
   const handleConnectVoice = (channel: ChannelSummary) => {
     const effId = effectiveUserId || "me";
+    const mySessionId = getVoiceSessionId();
 
-    // Pega participantes que já estavam na sala destino para conexão instantânea sem sumir ninguém
+    // Pega participantes que já estavam na sala destino para conexão instantânea sem sumir ninguém.
+    // Preserva a mesma conta em outro dispositivo (sessionId diferente).
     const existingInTarget = Array.isArray(guildVoiceState[channel.channelId])
       ? guildVoiceState[channel.channelId]
       : [];
-    const othersInTarget = existingInTarget.filter(
-      (p) => p.userId !== effId && p.userId !== "me" && p.userId !== myUserId,
-    );
+    const othersInTarget = existingInTarget.filter((p) => {
+      const sameUser = p.userId === effId || p.userId === "me" || p.userId === myUserId;
+      if (!sameUser) return true;
+      return Boolean(p.sessionId && p.sessionId !== mySessionId);
+    });
 
     const initialParticipants = [
       {
         userId: effId,
+        sessionId: mySessionId,
         username: myEffectiveName,
         avatarUrl: myEffectiveAvatar,
         isMuted: !microphoneEnabled,
@@ -296,18 +302,12 @@ export default function ChannelSidebar({
       ...othersInTarget,
     ];
 
-    // Atualização otimista imediata para transição instantânea de canais de voz sem lag
-    setGuildVoiceState((prev) => {
-      const next: Record<string, any[]> = {};
-      const myId = effId;
-      for (const [cid, list] of Object.entries(prev)) {
-        next[cid] = Array.isArray(list)
-          ? list.filter((p) => p.userId !== myId && p.userId !== "me" && p.userId !== myUserId)
-          : [];
-      }
-      next[channel.channelId] = initialParticipants;
-      return next;
-    });
+    // Atualização otimista imediata apenas no canal destino.
+    // Não remove o usuário dos outros canais: outra sessão da mesma conta pode estar em call lá.
+    setGuildVoiceState((prev) => ({
+      ...prev,
+      [channel.channelId]: initialParticipants,
+    }));
 
     connectVoice(
       activeGuild?.guildId ?? "",
@@ -671,7 +671,7 @@ export default function ChannelSidebar({
     ],
   );
 
-  const handleCreateDynamicVoiceRoom = () => {
+  const handleCreateDynamicVoiceRoom = async () => {
     if (!activeGuildId || !activeGuild) return;
 
     const myGuildNick = effectiveUserId ? guildProfiles?.[effectiveUserId]?.nickname : undefined;
@@ -705,29 +705,45 @@ export default function ChannelSidebar({
       myAppwriteAvatarUrl ||
       null;
 
-    const tempId = `temp-voice-${Date.now()}`;
     const tempName = `🔊 Sala de ${myEffectiveName}`;
 
+    // Cria a sala no servidor ANTES de conectar à voz, usando o channelId real.
+    // Antes, o app conectava em um id local "temp-voice-*" e depois trocava o id da UI:
+    // os demais membros entravam em outra sala LiveKit e ninguém se via/ouvia.
+    let created: { channelId?: string; name?: string } | null = null;
+    try {
+      created = await matrixService.createChannel(activeGuildId, {
+        name: tempName,
+        type: "voice",
+        category: "Canais de voz",
+      });
+    } catch {
+      return;
+    }
+    const channelId = created?.channelId;
+    if (!channelId) return;
+
     const newChannel: ChannelSummary = {
-      channelId: tempId,
-      name: tempName,
+      channelId,
+      name: created?.name || tempName,
       type: "voice",
       category: "Canais de voz",
       unreadCount: 0,
       isTemporary: true,
     };
 
-    const currentChannels = (allChannels as ChannelSummary[]) || [];
-    setChannels(activeGuildId, [...currentChannels, newChannel]);
+    const latest = useSyncStore.getState().channelsByGuild[activeGuildId] || [];
+    setChannels(activeGuildId, [...latest, newChannel]);
 
     connectVoice(
       activeGuild.guildId,
       activeGuild.name,
-      tempId,
-      tempName,
+      channelId,
+      newChannel.name,
       [
         {
           userId: effectiveUserId || "me",
+          sessionId: getVoiceSessionId(),
           username: myEffectiveName,
           avatarUrl: myEffectiveAvatar,
           isMuted: !microphoneEnabled,
@@ -737,30 +753,7 @@ export default function ChannelSidebar({
         },
       ],
     );
-    setActiveChannel(tempId);
-
-    // Persiste a sala de voz no servidor em segundo plano para que todos os membros a vejam
-    void matrixService
-      .createChannel(activeGuildId, {
-        name: tempName,
-        type: "voice",
-        category: "Canais de voz",
-      })
-      .then((created) => {
-        if (created?.channelId) {
-          const latest = useSyncStore.getState().channelsByGuild[activeGuildId] || [];
-          useSyncStore.getState().setChannels(
-            activeGuildId,
-            latest.map((c) =>
-              c.channelId === tempId ? { ...c, channelId: created.channelId, isTemporary: true } : c,
-            ),
-          );
-          if (useUiStore.getState().activeChannelId === tempId) {
-            useUiStore.getState().setActiveChannel(created.channelId);
-          }
-        }
-      })
-      .catch(() => {});
+    setActiveChannel(channelId);
   };
 
   // Busca canais da guilda e garante seleção automática do primeiro canal (com atualização periódica)
@@ -880,6 +873,7 @@ export default function ChannelSidebar({
       const currentVoiceChannelId = useVoiceStore.getState().activeVoiceChannelId;
       const currentVoiceGuildId = useVoiceStore.getState().activeVoiceGuildId;
       const myId = effectiveUserId || "me";
+      const mySessionId = getVoiceSessionId();
 
       // Copia o snapshot do backend sem descartar a mesma conta em outros canais:
       // a mesma conta pode estar em calls diferentes em dispositivos diferentes (sessões distintas).
@@ -892,14 +886,18 @@ export default function ChannelSidebar({
       // para evitar atraso ou reversão visual enquanto o backend não confirma.
       if (currentVoiceChannelId && currentVoiceGuildId === activeGuildId) {
         const list = merged[currentVoiceChannelId] ?? [];
-        const hasMe = list.some(
-          (p) => p.userId === myId || p.userId === "me" || (myUserId ? p.userId === myUserId : false),
-        );
+        const hasMe = list.some((p) => {
+          const sameUser = p.userId === myId || p.userId === "me" || (myUserId ? p.userId === myUserId : false);
+          if (!sameUser) return false;
+          // Se o snapshot veio com sessionId de OUTRO dispositivo, não conta como presença local
+          return p.sessionId ? p.sessionId === mySessionId : true;
+        });
         if (!hasMe) {
           merged[currentVoiceChannelId] = [
             ...list,
             {
               userId: myId,
+              sessionId: mySessionId,
               username: myEffectiveName,
               avatarUrl: myEffectiveAvatar,
               isMuted: !microphoneEnabled,
@@ -936,7 +934,10 @@ export default function ChannelSidebar({
         const api = useEchoApi();
         const token = typeof api?.getAccessToken === "function" ? api.getAccessToken() : "";
         const baseUrl = typeof api?.getBaseUrl === "function" ? api.getBaseUrl() : ECHO_API_CONFIG.baseUrl;
-        const url = `${baseUrl}/api/guilds/${encodeURIComponent(activeGuildId)}/voice/events${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+        const params = new URLSearchParams();
+        if (token) params.set("token", token);
+        params.set("sessionId", getVoiceSessionId());
+        const url = `${baseUrl}/api/guilds/${encodeURIComponent(activeGuildId)}/voice/events?${params.toString()}`;
         sseSource = new EventSource(url);
 
         sseSource.addEventListener("voice_state", (event: MessageEvent) => {
@@ -1995,14 +1996,22 @@ export default function ChannelSidebar({
                                         const fromServer = Array.isArray(guildVoiceState[channel.channelId])
                                           ? guildVoiceState[channel.channelId]
                                           : [];
+                                        const mySessionId = getVoiceSessionId();
                                         const map = new Map<string, any>();
+                                        const keyFor = (p: any, sid: string | null) => {
+                                          const uid = p.userId === "me" ? (myUserId || "me") : p.userId;
+                                          return `${uid}#${sid ?? ""}`;
+                                        };
                                         for (const p of fromServer) {
-                                          const id = p.userId === "me" ? (myUserId || "me") : p.userId;
-                                          map.set(id, p);
+                                          map.set(keyFor(p, p.sessionId ?? null), p);
                                         }
                                         for (const p of voiceParticipants) {
-                                          const id = p.userId === "me" ? (myUserId || "me") : p.userId;
-                                          map.set(id, p);
+                                          const isLocalUser =
+                                            p.userId === "me" ||
+                                            p.userId === myUserId ||
+                                            p.userId === effectiveUserId;
+                                          const sid = p.sessionId ?? (isLocalUser ? mySessionId : null);
+                                          map.set(keyFor(p, sid), { ...p, sessionId: sid });
                                         }
                                         return Array.from(map.values());
                                       })()
@@ -2012,7 +2021,7 @@ export default function ChannelSidebar({
                                     <ul className="ml-4 mt-1 mb-2 space-y-1 animate-in fade-in-0 duration-150">
                                       {channelParticipants.map((p) => (
                                         <VoiceParticipantItem
-                                          key={p.userId}
+                                          key={`${p.userId}#${p.sessionId ?? ""}`}
                                           participant={p}
                                           channelId={channel.channelId}
                                           connected={connected}

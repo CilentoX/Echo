@@ -33,14 +33,13 @@ class LiveKitVoiceManager {
   private isCameraOn: boolean = false;
   private masterOutputVolume: number = 100;
 
-  private audioContext: AudioContext | null = null;
   private peerVolumes: Map<string, number> = new Map();
   private screenVolumes: Map<string, number> = new Map();
-  private peerAudioNodes: Map<string, { gain: GainNode; source: MediaStreamAudioSourceNode; stream: MediaStream }> =
-    new Map();
-  private screenAudioNodes: Map<string, { gain: GainNode; source: MediaStreamAudioSourceNode; stream: MediaStream }> =
-    new Map();
-  private audioElements: Map<string, HTMLAudioElement> = new Map();
+  private remoteAudio: Map<
+    string,
+    { el: HTMLAudioElement; track: RemoteTrack; peerId: string; isScreen: boolean }
+  > = new Map();
+  private audioUnlockHandler: (() => void) | null = null;
   private remoteScreenStreams: Map<string, MediaStream> = new Map();
   private remoteCameraStreams: Map<string, MediaStream> = new Map();
   private publishedScreenTracks: MediaStreamTrack[] = [];
@@ -142,22 +141,37 @@ class LiveKitVoiceManager {
       await room.connect(lkConfig.serverUrl, lkConfig.token);
       this.callbacks.onConnectionStateChange?.("connected");
 
-      // Publica microfone inicial respeitando estado de mudo
-      await room.localParticipant.setMicrophoneEnabled(!isMuted, {
-        deviceId:
-          settings.microphoneDevice && settings.microphoneDevice !== "default"
-            ? { ideal: settings.microphoneDevice }
-            : undefined,
-        echoCancellation: settings.echoCancellation ?? true,
-        noiseSuppression: settings.noiseSuppression ?? true,
-        autoGainControl: settings.autoGainControl ?? true,
-      });
+      // Desbloqueia a reprodução de áudio (política de autoplay) e tenta iniciar imediatamente.
+      // Se o WebView exigir gesto do usuário, o handler global de pointerdown/keydown reenvia.
+      this.setupAudioUnlock(room);
+      void room.startAudio?.().catch(() => {});
+
+      // Sincroniza imediatamente os participantes já presentes na sala — antes de publicar o microfone,
+      // para que uma falha de dispositivo/permissão não impeça ver e ouvir os demais.
+      this.syncParticipantsFromRoom();
+
+      // Publica microfone inicial respeitando estado de mudo. Falha aqui não derruba a call.
+      try {
+        await room.localParticipant.setMicrophoneEnabled(!isMuted && !isDeafened, {
+          deviceId:
+            settings.microphoneDevice && settings.microphoneDevice !== "default"
+              ? { ideal: settings.microphoneDevice }
+              : undefined,
+          echoCancellation: settings.echoCancellation ?? true,
+          noiseSuppression: settings.noiseSuppression ?? true,
+          autoGainControl: settings.autoGainControl ?? true,
+        });
+      } catch (micErr) {
+        this.isMuted = true;
+        this.syncParticipantsFromRoom();
+        this.callbacks.onError?.(
+          micErr instanceof Error ? micErr : new Error(String(micErr)),
+        );
+      }
 
       if (settings.headphonesDevice && settings.headphonesDevice !== "default") {
         await this.setOutputDevice(settings.headphonesDevice);
       }
-
-      this.syncParticipantsFromRoom();
 
       // Mantém presença sincronizada no echo-api para a barra lateral da guilda
       const api = useEchoApi();
@@ -167,7 +181,7 @@ class LiveKitVoiceManager {
             guildId,
             username,
             avatarUrl,
-            isMuted,
+            isMuted: this.isMuted,
             isDeafened,
             isScreenSharing: false,
             hasCamera: false,
@@ -180,19 +194,55 @@ class LiveKitVoiceManager {
         void this.tickHeartbeat(username, avatarUrl);
       }, 3000);
     } catch (err) {
+      if (this.room === room) this.room = null;
+      this.stopHeartbeat();
+      this.removeAudioUnlock();
+      this.cleanupAllRemoteAudio();
+      this.currentChannelId = null;
+      this.currentGuildId = null;
+      try {
+        await room.disconnect();
+      } catch {}
       this.callbacks.onConnectionStateChange?.("disconnected");
       this.callbacks.onError?.(err instanceof Error ? err : new Error(String(err)));
       throw err;
     }
   }
 
+  private setupAudioUnlock(room: Room) {
+    this.removeAudioUnlock();
+    if (typeof window === "undefined") return;
+    const handler = () => {
+      if (this.room !== room) return;
+      void room.startAudio?.().catch(() => {});
+      for (const { el } of this.remoteAudio.values()) {
+        if (el.paused) void el.play().catch(() => {});
+      }
+    };
+    this.audioUnlockHandler = handler;
+    window.addEventListener("pointerdown", handler, true);
+    window.addEventListener("keydown", handler, true);
+  }
+
+  private removeAudioUnlock() {
+    if (this.audioUnlockHandler && typeof window !== "undefined") {
+      window.removeEventListener("pointerdown", this.audioUnlockHandler, true);
+      window.removeEventListener("keydown", this.audioUnlockHandler, true);
+    }
+    this.audioUnlockHandler = null;
+  }
+
   private bindRoomEvents(room: Room) {
+    const isCurrentRoom = () => this.room === room;
+
     room.on(RoomEvent.ParticipantConnected, (participant: RemoteParticipant) => {
+      if (!isCurrentRoom()) return;
       this.syncParticipantsFromRoom();
       this.callbacks.onPeerConnected?.(this.resolveParticipantUserId(participant));
     });
 
     room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+      if (!isCurrentRoom()) return;
       const pid = this.resolveParticipantUserId(participant);
       this.cleanupRemoteAudio(pid);
       this.remoteScreenStreams.delete(pid);
@@ -206,12 +256,13 @@ class LiveKitVoiceManager {
     room.on(
       RoomEvent.TrackSubscribed,
       (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (!isCurrentRoom()) return;
         const pid = this.resolveParticipantUserId(participant);
         const stream = new MediaStream([track.mediaStreamTrack]);
 
         if (track.kind === Track.Kind.Audio) {
           const isScreenAudio = pub.source === Track.Source.ScreenShareAudio;
-          this.attachRemoteAudio(pid, stream, isScreenAudio);
+          this.attachRemoteAudio(pid, track, isScreenAudio);
         } else if (track.kind === Track.Kind.Video) {
           const kind: "screen" | "camera" =
             pub.source === Track.Source.ScreenShare ? "screen" : "camera";
@@ -229,6 +280,7 @@ class LiveKitVoiceManager {
     room.on(
       RoomEvent.TrackUnsubscribed,
       (track: RemoteTrack, pub: RemoteTrackPublication, participant: RemoteParticipant) => {
+        if (!isCurrentRoom()) return;
         const pid = this.resolveParticipantUserId(participant);
         if (track.kind === Track.Kind.Audio) {
           const isScreenAudio = pub.source === Track.Source.ScreenShareAudio;
@@ -247,10 +299,24 @@ class LiveKitVoiceManager {
       },
     );
 
-    room.on(RoomEvent.TrackMuted, () => this.syncParticipantsFromRoom());
-    room.on(RoomEvent.TrackUnmuted, () => this.syncParticipantsFromRoom());
+    room.on(RoomEvent.TrackMuted, () => {
+      if (isCurrentRoom()) this.syncParticipantsFromRoom();
+    });
+    room.on(RoomEvent.TrackUnmuted, () => {
+      if (isCurrentRoom()) this.syncParticipantsFromRoom();
+    });
+
+    room.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      if (!isCurrentRoom()) return;
+      if (room.canPlaybackAudio) {
+        for (const { el } of this.remoteAudio.values()) {
+          if (el.paused) void el.play().catch(() => {});
+        }
+      }
+    });
 
     room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+      if (!isCurrentRoom()) return;
       const speakingIds = new Set(speakers.map((s) => this.resolveParticipantUserId(s)));
       const localSpeaking = !this.isMuted && !this.isDeafened && speakingIds.has(this.myUserId);
       this.callbacks.onSpeakingChange?.(localSpeaking);
@@ -262,6 +328,7 @@ class LiveKitVoiceManager {
     });
 
     room.on(RoomEvent.DataReceived, (payload: Uint8Array, participant?: RemoteParticipant) => {
+      if (!isCurrentRoom()) return;
       try {
         const decoded = JSON.parse(new TextDecoder().decode(payload));
         if (decoded?.type === "soundboard" && typeof decoded.soundId === "string" && !this.isDeafened) {
@@ -279,8 +346,34 @@ class LiveKitVoiceManager {
     });
 
     room.on(RoomEvent.Disconnected, () => {
+      if (!isCurrentRoom()) return;
+      const chId = this.currentChannelId;
+      this.stopHeartbeat();
+      this.removeAudioUnlock();
+      this.cleanupAllRemoteAudio();
+      this.remoteScreenStreams.clear();
+      this.remoteCameraStreams.clear();
+      this.room = null;
+      this.currentChannelId = null;
+      this.currentGuildId = null;
+      // Garante que a presença no backend também seja limpa em quedas inesperadas
+      if (chId) {
+        try {
+          const api = useEchoApi();
+          if (typeof api?.leaveVoiceChannel === "function") {
+            void api.leaveVoiceChannel(chId, getVoiceSessionId()).catch(() => {});
+          }
+        } catch {}
+      }
       this.callbacks.onConnectionStateChange?.("disconnected");
     });
+  }
+
+  private stopHeartbeat() {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
   }
 
   private syncParticipantsFromRoom() {
@@ -332,69 +425,79 @@ class LiveKitVoiceManager {
     return Math.max(0, (userVol / 100) * (this.masterOutputVolume / 100));
   }
 
-  private attachRemoteAudio(peerId: string, stream: MediaStream, isScreenAudio: boolean) {
+  private audioKey(peerId: string, isScreenAudio: boolean): string {
+    return `${peerId}:${isScreenAudio ? "screen" : "mic"}`;
+  }
+
+  private elementVolume(peerId: string, isScreenAudio: boolean): number {
+    return Math.max(0, Math.min(1, this.getEffectiveGain(peerId, isScreenAudio) / 100));
+  }
+
+  private attachRemoteAudio(peerId: string, track: RemoteTrack, isScreenAudio: boolean) {
     this.cleanupRemoteAudio(peerId, isScreenAudio);
+    if (typeof document === "undefined") return;
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
+      const el = document.createElement("audio");
+      el.autoplay = true;
+      el.setAttribute("playsinline", "true");
+      el.style.display = "none";
+      el.muted = this.isDeafened;
+      if (document.body) document.body.appendChild(el);
 
-      if (!this.audioContext || this.audioContext.state === "closed") {
-        this.audioContext = new AudioCtx();
-        const devId = useSettingsStore.getState().headphonesDevice;
-        if (devId && devId !== "default" && typeof (this.audioContext as any).setSinkId === "function") {
-          void (this.audioContext as any).setSinkId(devId).catch(() => {});
-        }
+      // LiveKit attach cuida de vincular o MediaStreamTrack ao elemento e tentar play()
+      if (typeof (track as any).attach === "function") {
+        (track as any).attach(el);
+      } else {
+        el.srcObject = new MediaStream([track.mediaStreamTrack]);
       }
-      if (this.audioContext.state === "suspended") {
-        void this.audioContext.resume().catch(() => {});
+
+      el.volume = this.elementVolume(peerId, isScreenAudio);
+      const devId = useSettingsStore.getState().headphonesDevice;
+      if (devId && devId !== "default" && typeof (el as any).setSinkId === "function") {
+        void (el as any).setSinkId(devId).catch(() => {});
       }
+      void el.play().catch(() => {});
 
-      const source = this.audioContext.createMediaStreamSource(stream);
-      const gain = this.audioContext.createGain();
-      gain.gain.value = this.getEffectiveGain(peerId);
-      gain.connect(this.audioContext.destination);
+      this.remoteAudio.set(this.audioKey(peerId, isScreenAudio), {
+        el,
+        track,
+        peerId,
+        isScreen: isScreenAudio,
+      });
+    } catch {}
+  }
 
-      const targetMap = isScreenAudio ? this.screenAudioNodes : this.peerAudioNodes;
-      targetMap.set(peerId, { gain, source, stream });
-    } catch {
-      const audio = document.createElement("audio");
-      audio.autoplay = true;
-      audio.srcObject = stream;
-      audio.muted = this.isDeafened;
-      audio.volume = Math.max(0, Math.min(1, this.getEffectiveGain(peerId)));
-      this.audioElements.set(`${peerId}:${isScreenAudio ? "screen" : "mic"}`, audio);
-      void audio.play().catch(() => {});
-    }
+  private removeAudioEntry(key: string) {
+    const item = this.remoteAudio.get(key);
+    if (!item) return;
+    try {
+      (item.track as any).detach?.(item.el);
+    } catch {}
+    try {
+      item.el.pause();
+      item.el.srcObject = null;
+      item.el.remove();
+    } catch {}
+    this.remoteAudio.delete(key);
   }
 
   private cleanupRemoteAudio(peerId: string, onlyScreen = false) {
     if (!onlyScreen) {
-      const micNode = this.peerAudioNodes.get(peerId);
-      if (micNode) {
-        try {
-          micNode.gain.disconnect();
-          micNode.source.disconnect();
-        } catch {}
-        this.peerAudioNodes.delete(peerId);
-      }
-      const el = this.audioElements.get(`${peerId}:mic`);
-      if (el) {
-        try { el.pause(); el.srcObject = null; } catch {}
-        this.audioElements.delete(`${peerId}:mic`);
-      }
+      this.removeAudioEntry(this.audioKey(peerId, false));
     }
-    const scrNode = this.screenAudioNodes.get(peerId);
-    if (scrNode) {
-      try {
-        scrNode.gain.disconnect();
-        scrNode.source.disconnect();
-      } catch {}
-      this.screenAudioNodes.delete(peerId);
+    this.removeAudioEntry(this.audioKey(peerId, true));
+  }
+
+  private cleanupAllRemoteAudio() {
+    for (const key of Array.from(this.remoteAudio.keys())) {
+      this.removeAudioEntry(key);
     }
-    const scrEl = this.audioElements.get(`${peerId}:screen`);
-    if (scrEl) {
-      try { scrEl.pause(); scrEl.srcObject = null; } catch {}
-      this.audioElements.delete(`${peerId}:screen`);
+  }
+
+  private applyRemoteVolumes() {
+    for (const item of this.remoteAudio.values()) {
+      item.el.muted = this.isDeafened;
+      item.el.volume = this.elementVolume(item.peerId, item.isScreen);
     }
   }
 
@@ -431,15 +534,7 @@ class LiveKitVoiceManager {
 
   public setDeafened(deafened: boolean) {
     this.isDeafened = deafened;
-    for (const [pid, node] of this.peerAudioNodes.entries()) {
-      node.gain.gain.value = this.getEffectiveGain(pid, false);
-    }
-    for (const [pid, node] of this.screenAudioNodes.entries()) {
-      node.gain.gain.value = this.getEffectiveGain(pid, true);
-    }
-    for (const el of this.audioElements.values()) {
-      el.muted = deafened;
-    }
+    this.applyRemoteVolumes();
     if (deafened) {
       this.setMicrophoneMuted(true);
     }
@@ -447,38 +542,34 @@ class LiveKitVoiceManager {
 
   public setParticipantVolume(userId: string, volume: number) {
     this.peerVolumes.set(userId, volume);
-    const eff = this.getEffectiveGain(userId, false);
-    const micNode = this.peerAudioNodes.get(userId);
-    if (micNode) micNode.gain.gain.value = eff;
+    const item = this.remoteAudio.get(this.audioKey(userId, false));
+    if (item) item.el.volume = this.elementVolume(userId, false);
   }
 
   public setScreenShareVolume(userId: string, volume: number) {
     this.screenVolumes.set(userId, volume);
-    const eff = this.getEffectiveGain(userId, true);
-    const scrNode = this.screenAudioNodes.get(userId);
-    if (scrNode) scrNode.gain.gain.value = eff;
+    const item = this.remoteAudio.get(this.audioKey(userId, true));
+    if (item) item.el.volume = this.elementVolume(userId, true);
   }
 
   public setMasterOutputVolume(volume: number) {
     this.masterOutputVolume = volume;
-    for (const [pid, node] of this.peerAudioNodes.entries()) {
-      node.gain.gain.value = this.getEffectiveGain(pid, false);
-    }
-    for (const [pid, node] of this.screenAudioNodes.entries()) {
-      node.gain.gain.value = this.getEffectiveGain(pid, true);
-    }
+    this.applyRemoteVolumes();
   }
 
   public async setOutputDevice(deviceId: string | null): Promise<void> {
+    const normalized = deviceId && deviceId !== "default" ? deviceId : "";
     if (this.room) {
       try {
-        await this.room.switchActiveDevice("audiooutput", deviceId || "default");
+        await this.room.switchActiveDevice("audiooutput", normalized || "default");
       } catch {}
     }
-    if (this.audioContext && typeof (this.audioContext as any).setSinkId === "function") {
-      try {
-        await (this.audioContext as any).setSinkId(deviceId && deviceId !== "default" ? deviceId : "");
-      } catch {}
+    for (const { el } of this.remoteAudio.values()) {
+      if (typeof (el as any).setSinkId === "function") {
+        try {
+          await (el as any).setSinkId(normalized);
+        } catch {}
+      }
     }
   }
 
@@ -637,48 +728,46 @@ class LiveKitVoiceManager {
   }
 
   public async leave(): Promise<void> {
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
+    this.stopHeartbeat();
+    this.removeAudioUnlock();
 
     const chId = this.currentChannelId;
-    if (chId) {
-      try {
-        const api = useEchoApi();
-        if (typeof api?.leaveVoiceChannel === "function") {
-          await api.leaveVoiceChannel(chId, getVoiceSessionId()).catch(() => {});
-        }
-      } catch {}
-    }
+    const room = this.room;
+    // Zera referências ANTES de desconectar para que eventos tardios da sala antiga sejam ignorados
+    // e nunca derrubem uma conexão nova.
+    this.currentChannelId = null;
+    this.currentGuildId = null;
+    this.room = null;
 
-    for (const pid of Array.from(this.peerAudioNodes.keys())) {
-      this.cleanupRemoteAudio(pid);
-    }
+    this.cleanupAllRemoteAudio();
     this.remoteScreenStreams.clear();
     this.remoteCameraStreams.clear();
     this.publishedScreenTracks = [];
     this.publishedCameraTracks = [];
 
-    if (this.room) {
+    if (room) {
       try {
-        await this.room.disconnect();
+        await room.disconnect();
       } catch {}
-      this.room = null;
-    }
-
-    if (this.audioContext) {
-      try {
-        await this.audioContext.close();
-      } catch {}
-      this.audioContext = null;
     }
 
     this.isScreenSharing = false;
     this.isCameraOn = false;
-    this.currentGuildId = null;
-    this.currentChannelId = null;
     this._mutedIdentities.clear();
+
+    // Avisa o backend sem bloquear a desconexão local (timeout curto caso a rede esteja lenta)
+    if (chId) {
+      try {
+        const api = useEchoApi();
+        if (typeof api?.leaveVoiceChannel === "function") {
+          const request = api.leaveVoiceChannel(chId, getVoiceSessionId()).catch(() => {});
+          await Promise.race([
+            request,
+            new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+          ]);
+        }
+      } catch {}
+    }
   }
 
   /**

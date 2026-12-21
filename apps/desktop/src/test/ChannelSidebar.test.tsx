@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelSummary, GuildSummary } from "@/lib/matrix/types";
 import ChannelSidebar from "@/features/shell/ChannelSidebar";
+import { matrixService } from "@/lib/matrix/instance";
 import { useSyncStore } from "@/stores/syncStore";
 import { useUiStore } from "@/stores/uiStore";
 import { useVoiceStore } from "@/stores/voiceStore";
@@ -197,6 +198,14 @@ describe("ChannelSidebar", () => {
     useUiStore.getState().setActiveGuild(GUILD.guildId);
     useUiStore.setState({ myUserId: "@lucas:hs" });
 
+    const createSpy = vi.spyOn(matrixService, "createChannel").mockResolvedValue({
+      channelId: "!temp-room:hs",
+      name: "🔊 Sala de Lucas",
+      type: "voice",
+      category: "Canais de voz",
+      unreadCount: 0,
+    });
+
     render(<ChannelSidebar />);
 
     const createTempRoomBtn = screen.getByLabelText("Criar sala de voz temporária");
@@ -204,12 +213,15 @@ describe("ChannelSidebar", () => {
 
     await userEvent.click(createTempRoomBtn);
 
-    // Deve ter criado a sala temporária dinâmica e conectado nela
-    const channels = useSyncStore.getState().channelsByGuild[GUILD.guildId]!;
-    expect(channels.some((c) => c.isTemporary)).toBe(true);
+    // Deve criar a sala no servidor e conectar usando o channelId REAL (mesmo id para todos os membros)
+    await waitFor(() => {
+      const channels = useSyncStore.getState().channelsByGuild[GUILD.guildId]!;
+      expect(channels.some((c) => c.isTemporary)).toBe(true);
+    });
 
     const voiceState = useVoiceStore.getState();
-    expect(voiceState.activeVoiceChannelId).toMatch(/^temp-voice-/);
+    expect(voiceState.activeVoiceChannelId).toBe("!temp-room:hs");
+    createSpy.mockRestore();
   });
 
   it("exibe a alca de arrasto para o dono da guilda permitindo reordenar canais", () => {

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { useSettingsStore } from "./settingsStore";
 import { useUiStore } from "./uiStore";
 import { voiceTransport } from "@/lib/media/voiceTransport";
+import { getVoiceSessionId } from "@/lib/media/voiceSession";
 import { audioEngine } from "@/lib/media/audioEngine";
 import { playVoiceJoin, playVoiceLeave } from "@/lib/notifications/sound";
 
@@ -43,6 +44,8 @@ export interface StreamStats {
 
 export interface VoiceParticipant {
   userId: string;
+  /** Identificador da sessão/dispositivo (permite a mesma conta em mais de uma call/dispositivo). */
+  sessionId?: string | null;
   username: string;
   avatarUrl?: string | null;
   isMuted?: boolean;
@@ -179,13 +182,19 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
  autoAttenuationVolume: (() => { try { return useSettingsStore.getState().autoAttenuationVolume; } catch { return 30; } })(),
 
   connectVoice: async (guildId, guildName, channelId, channelName, initialParticipants) => {
-      // Se já estiver conectado no mesmo canal, não faz nada
-      if (get().activeVoiceChannelId === channelId && get().isConnected) return;
+      // Se já estiver conectado (ou conectando) no mesmo canal, não faz nada
+      if (
+        get().activeVoiceChannelId === channelId &&
+        (get().isConnected || get().isConnecting)
+      ) {
+        return;
+      }
 
       // CRITICAL: Always leave previous channel before joining new one to prevent ghost presence
       const prevChannelId = get().activeVoiceChannelId;
       const wasConnected = get().isConnected;
-      if (prevChannelId && prevChannelId !== channelId && wasConnected) {
+      const wasConnecting = get().isConnecting;
+      if (prevChannelId && prevChannelId !== channelId && (wasConnected || wasConnecting)) {
         // Awaited so the backend clears presence before the new channel join
         await voiceTransport.leave();
       }
@@ -239,22 +248,29 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
             const currentUiId = useUiStore.getState().myUserId;
             const currentRealId = currentUiId || myUserId || "me";
             const myNorm = currentRealId.toLowerCase();
+            const mySessionId = getVoiceSessionId();
 
             const currentMyUser = state.participants.find((p) => {
               const pNorm = (p.userId || "").toLowerCase();
               return pNorm === myNorm || pNorm === "me" || pNorm === (myUserId || "").toLowerCase();
             });
 
-            // Filtra os outros participantes de forma defensiva para que o próprio usuário nunca seja duplicado
+            // Remove apenas a participação DESTE dispositivo (mesma conta + mesma sessão).
+            // A mesma conta em outro dispositivo/call deve continuar visível.
             const others = serverParticipants.filter((p) => {
               const pNorm = (p.userId || "").toLowerCase();
-              return pNorm && pNorm !== "me" && pNorm !== myNorm && pNorm !== (myUserId || "").toLowerCase();
+              if (!pNorm || pNorm === "me") return false;
+              const sameUser = pNorm === myNorm || pNorm === (myUserId || "").toLowerCase();
+              if (!sameUser) return true;
+              if (p.sessionId) return p.sessionId !== mySessionId;
+              return false;
             });
 
             // Build merged list with structural sharing — reuse existing participant
             // objects when their fields haven't changed to avoid unnecessary re-renders
             const myUser = currentMyUser || {
               userId: currentRealId,
+              sessionId: mySessionId,
               username,
               avatarUrl,
               isMuted: state.participants[0]?.isMuted ?? isMuted,
@@ -269,6 +285,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
             for (const o of others) {
               const normalized: VoiceParticipant = {
                 userId: o.userId,
+                sessionId: o.sessionId ?? null,
                 username: o.username || o.userId.replace(/^@/, "").split(":")[0],
                 avatarUrl: o.avatarUrl ?? null,
                 isMuted: Boolean(o.isMuted),
@@ -280,7 +297,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
               };
 
               // Structural sharing: reuse the existing participant object if all fields match
-              const existing = state.participants.find((p) => p.userId === normalized.userId);
+              const existing = state.participants.find(
+                (p) => p.userId === normalized.userId && (p.sessionId ?? null) === (normalized.sessionId ?? null),
+              );
               if (
                 existing &&
                 existing.username === normalized.username &&
@@ -290,6 +309,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
                 existing.isSpeaking === normalized.isSpeaking &&
                 existing.isScreenSharing === normalized.isScreenSharing &&
                 existing.hasCamera === normalized.hasCamera &&
+                (existing.sessionId ?? null) === (normalized.sessionId ?? null) &&
                 existing.volume === normalized.volume
               ) {
                 merged.push(existing);
@@ -388,6 +408,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           get().setPing(rttMs);
         },
         onConnectionStateChange: (connState) => {
+          // Em queda/falha mantém o canal ativo selecionado para o usuário poder tentar novamente
+          // ou clicar em Desconectar; apenas zera o estado de fala e a conexão.
+          if (connState === "disconnected") {
+            set({ isSpeaking: false, speakingMembers: [] });
+          }
           get().setConnectionState(connState);
         },
       },

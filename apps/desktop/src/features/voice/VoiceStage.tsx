@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   SpeakerHigh,
   Microphone,
@@ -46,6 +46,7 @@ import ScreenShareModal from "./ScreenShareModal";
 import type { ScreenShareConfig } from "@/stores/voiceStore";
 import { isTauri } from "@/lib/updater";
 import { voiceTransport } from "@/lib/media/voiceTransport";
+import { getVoiceSessionId } from "@/lib/media/voiceSession";
 import ParticipantCard from "./components/ParticipantCard";
 import StatsPanel from "./components/StatsPanel";
 
@@ -78,6 +79,22 @@ const EMPTY_GUILD_ROLES: any[] = [];
 /** Normaliza a checagem de "participante sou eu" (userId real, "me" ou id do store). */
 function isMeId(userId: string, effectiveUserId: string, myUserId: string | null | undefined): boolean {
   return userId === effectiveUserId || userId === "me" || (myUserId != null && userId === myUserId);
+}
+
+/**
+ * Identifica o participante local deste dispositivo.
+ * Quando há sessionId, a mesma conta em outro dispositivo é um participante distinto (não "eu").
+ */
+function isMeParticipant(
+  participant: { userId: string; sessionId?: string | null },
+  effectiveUserId: string,
+  myUserId: string | null | undefined,
+  mySessionId: string,
+): boolean {
+  if (participant.sessionId && mySessionId) {
+    return participant.sessionId === mySessionId;
+  }
+  return isMeId(participant.userId, effectiveUserId, myUserId);
 }
 
 // Persistência global da câmera entre re-renders/remontagens do VoiceStage
@@ -659,6 +676,7 @@ export default function VoiceStage({
   const activeGuild = useSyncStore((s) => s.guilds.find((g) => g.guildId === activeGuildId));
   const effectiveUserId =
     myUserId || (typeof matrixService?.getUserId === "function" ? matrixService.getUserId() : "") || "me";
+  const myVoiceSessionId = getVoiceSessionId();
   const isGuildOwner = Boolean(
     activeGuild && (activeGuild as any).createdBy && effectiveUserId && (activeGuild as any).createdBy === effectiveUserId,
   );
@@ -738,9 +756,12 @@ export default function VoiceStage({
     if (lastConnectedChannelRef.current !== channelId && activeVoiceChannelId !== channelId) {
       lastConnectedChannelRef.current = channelId;
       // Preserva participantes remotos já conhecidos caso existentes
-      const existingOthers = useVoiceStore.getState().participants.filter(
-        (p) => p.userId !== effectiveUserId && p.userId !== "me" && p.userId !== myUserId,
-      );
+      const existingOthers = useVoiceStore.getState().participants.filter((p) => {
+        const sameUser = p.userId === effectiveUserId || p.userId === "me" || p.userId === myUserId;
+        if (!sameUser) return true;
+        // Mantém a mesma conta em outro dispositivo/call; remove apenas esta sessão
+        return p.sessionId ? p.sessionId !== getVoiceSessionId() : false;
+      });
       connectVoice(
         guildId ?? activeGuildId ?? "",
         guildName ?? "Comunidade Echo",
@@ -793,8 +814,8 @@ export default function VoiceStage({
     setActiveChannel(firstTextChannel?.channelId ?? null);
   };
 
-  const myParticipant = participants.find(
-    (p) => p.userId === effectiveUserId || p.userId === "me" || p.userId === myUserId,
+  const myParticipant = participants.find((p) =>
+    isMeParticipant(p, effectiveUserId, myUserId, myVoiceSessionId),
   );
   const isMyMuted = !canSpeak || (myParticipant?.isMuted ?? false);
   const isMyDeafened = myParticipant?.isDeafened ?? false;
@@ -817,7 +838,7 @@ export default function VoiceStage({
 
   const localIsSharing = isScreenSharing;
   const remoteSharers = participants.filter((p) => {
-    const isMe = p.userId === effectiveUserId || p.userId === "me" || p.userId === myUserId;
+    const isMe = isMeParticipant(p, effectiveUserId, myUserId, myVoiceSessionId);
     if (isMe) return false;
     return Boolean(p.isScreenSharing || remoteScreenStreams[p.userId] || (!p.hasCamera && remoteVideoStreams[p.userId]));
   });
@@ -970,7 +991,7 @@ export default function VoiceStage({
         </button>
       </div>
     );
-  } const renderParticipantCard = (participant: (typeof participants)[number]) => { const isMe = isMeId(participant.userId, effectiveUserId, myUserId);
+  } const renderParticipantCard = (participant: (typeof participants)[number]) => { const isMe = isMeParticipant(participant, effectiveUserId, myUserId, myVoiceSessionId);
     const memberUserId = isMe ? effectiveUserId : participant.userId;
     const memberNick = guildProfiles?.[memberUserId]?.nickname || participant.username;
     const memberAvatar =
@@ -1591,7 +1612,11 @@ export default function VoiceStage({
                     <span className="text-[10px] text-acc font-mono">Modo Grade</span>
                   </div>
                   <div className="flex flex-col gap-3">
-                    {participants.map((p) => renderParticipantCard(p))}
+                    {participants.map((p) => (
+                      <Fragment key={p.sessionId ? `${p.userId}#${p.sessionId}` : p.userId}>
+                        {renderParticipantCard(p)}
+                      </Fragment>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -1599,7 +1624,11 @@ export default function VoiceStage({
               <div className="flex flex-col w-full">
                 {renderScreenShareStage()}
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 w-full auto-rows-fr">
-                  {participants.map((p) => renderParticipantCard(p))}
+                  {participants.map((p) => (
+                    <Fragment key={p.sessionId ? `${p.userId}#${p.sessionId}` : p.userId}>
+                      {renderParticipantCard(p)}
+                    </Fragment>
+                  ))}
                 </div>
               </div>
             )}
